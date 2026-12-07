@@ -256,11 +256,16 @@ app.post('/reservations', async (req, res) => {
       detail.push([item.menu_item_id, item.jumlah, subtotal]);
     }
 
-    const [r] = await conn.query(
+        const [r] = await conn.query(
       `INSERT INTO reservations
        (user_id, room_id, customer_name, tanggal, jam_mulai, jam_selesai, jumlah_orang, total_harga, status, catatan)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu Konfirmasi', ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu Pembayaran', ?)`,
       [user_id, room_id, customer_name || 'Pelanggan', dateStr, jam_mulai, jam_selesai, orangCount, computedTotal, catatan || '']
+    );
+
+        await conn.query(
+      'UPDATE reservations SET batas_bayar = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE id = ?',
+      [r.insertId]
     );
 
     for (const d of detail) {
@@ -411,3 +416,124 @@ app.get('/admin/users', async (req, res) => {
 
 const port = process.env.PORT || 3000;
 app.listen(port, () => console.log(`API berjalan di http://localhost:${port}`));
+
+// ============================================================
+// backend_pembayaran.js  -> TEMPEL ke server.js (setelah `app` & `db` dibuat)
+//
+// ASUMSI:
+//  - `app`  = instance express, sudah memakai express.json()
+//  - `db`   = pool mysql2/promise  (pool.query(sql, params) -> [rows])
+//  - tabel  = `reservations` (lihat migration.sql)
+// Install: npm i multer
+// ============================================================
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
+
+// ---------- Upload bukti bayar ----------
+const UPLOAD_DIR = path.join(__dirname, 'uploads', 'bukti');
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
+    filename: (req, file, cb) => {
+      const ext = (path.extname(file.originalname) || '.jpg').toLowerCase();
+      cb(null, `bukti_${req.params.id}_${Date.now()}${ext}`);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
+    fileFilter: (_req, file, cb) => {
+    // Cek jenis file berdasarkan tipe (mimetype) ATAU berdasarkan nama file (ekstensi)
+    const ext = path.extname(file.originalname).toLowerCase();
+    const isImageMime = /^image\/(jpeg|png|webp|jpg)$/.test(file.mimetype);
+    const isImageExt = /\.(jpeg|jpg|png|webp)$/.test(ext);
+
+    if (isImageMime || isImageExt) {
+      cb(null, true); // Izinkan file lewat
+    } else {
+      cb(new Error('Format harus JPG/PNG/WEBP')); // Tolak file
+    }
+  },
+});
+
+// File bisa diakses lewat  http://HOST:PORT/uploads/bukti/<nama>
+app.use('/uploads', require('express').static(path.join(__dirname, 'uploads')));
+
+// ---------- Auto-batal reservasi yang lewat batas bayar ----------
+async function expireOld() {
+  await pool.query(
+    `UPDATE reservations
+        SET status = 'Dibatalkan'
+      WHERE status = 'Menunggu Pembayaran'
+        AND batas_bayar IS NOT NULL
+        AND batas_bayar < NOW()`
+  );
+}
+setInterval(() => expireOld().catch(console.error), 60 * 1000);
+
+// ============================================================
+// 1) PATCH untuk endpoint LIST reservasi yang sudah ada (GET /api/reservations)
+//    - panggil `await expireOld();` di awal handler
+//    - tambahkan kolom ini di SELECT:
+//
+//      SELECT r.*,
+//             GREATEST(TIMESTAMPDIFF(SECOND, NOW(), r.batas_bayar), 0) AS sisa_detik
+//        FROM reservations r ...
+//
+//    (bukti_bayar ikut terbawa lewat r.*)
+//
+// 2) PATCH untuk endpoint CREATE yang sudah ada (POST /api/reservations)
+//    - status awal = 'Menunggu Pembayaran'
+//    - setelah INSERT berhasil (result.insertId), jalankan:
+//
+//      await pool.query(
+//        'UPDATE reservations SET batas_bayar = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE id = ?',
+//        [result.insertId]
+//      );
+//      return res.json({ id: result.insertId, sisa_detik: 3600 });
+//
+//    - Sebelum INSERT, sebaiknya cek bentrok meja di server juga
+//      (status NOT IN ('Dibatalkan','Selesai') + waktu tumpang tindih),
+//      dan balas { message: 'Meja sudah dipesan' } dengan status 409.
+// ============================================================
+
+// ---------- 3) Upload bukti bayar ----------
+app.post('/reservations/:id/bukti', (req, res) => {
+  upload.single('bukti')(req, res, async (err) => {
+    try {
+      if (err) return res.status(400).json({ message: err.message });
+      if (!req.file) return res.status(400).json({ message: 'File bukti wajib diunggah' });
+
+      await expireOld();
+      const [rows] = await pool.query(
+        'SELECT status FROM reservations WHERE id = ?',
+        [req.params.id]
+      );
+      if (rows.length === 0) {
+        fs.unlink(req.file.path, () => {});
+        return res.status(404).json({ message: 'Reservasi tidak ditemukan' });
+      }
+      if (rows[0].status !== 'Menunggu Pembayaran') {
+        fs.unlink(req.file.path, () => {});
+        const msg =
+          rows[0].status === 'Dibatalkan'
+            ? 'Batas waktu pembayaran sudah habis, reservasi dibatalkan'
+            : 'Reservasi ini tidak sedang menunggu pembayaran';
+        return res.status(409).json({ message: msg });
+      }
+
+      const publicPath = `/uploads/bukti/${req.file.filename}`;
+      await pool.query(
+        `UPDATE reservations
+            SET bukti_bayar = ?, bukti_bayar_at = NOW(), status = 'Menunggu Verifikasi'
+          WHERE id = ?`,
+        [publicPath, req.params.id]
+      );
+      res.json({ ok: true, bukti_bayar: publicPath, status: 'Menunggu Verifikasi' });
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ message: 'Gagal menyimpan bukti pembayaran' });
+    }
+  });
+});

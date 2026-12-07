@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class AuthResult {
@@ -420,6 +421,71 @@ class ApiService {
       debugPrint('DELETE RESERVATION ERROR: $e');
       return false;
     }
+  }
+
+  // ---------- BUKTI BAYAR ----------
+  /// Upload file bukti bayar untuk reservasi [reservationId].
+  /// Mengembalikan (success, message).
+  static Future<({bool success, String message})> uploadBuktiBayar({
+    required int reservationId,
+    required XFile file,
+  }) async {
+    try {
+      final uri = Uri.parse('$baseUrl/reservations/$reservationId/bukti');
+      final request = http.MultipartRequest('POST', uri);
+
+      // Baca bytes (kompatibel web & mobile)
+      final bytes = await file.readAsBytes();
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'bukti',
+          bytes,
+          filename: file.name,
+        ),
+      );
+
+      final streamed =
+          await request.send().timeout(const Duration(seconds: 30));
+      final res = await http.Response.fromStream(streamed);
+
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        return (success: true, message: 'Bukti bayar berhasil diunggah.');
+      }
+      // Coba baca pesan error dari body JSON kalau ada
+      try {
+        final body = jsonDecode(res.body) as Map<String, dynamic>;
+        return (
+          success: false,
+          message:
+              (body['message'] ?? 'Gagal mengunggah bukti bayar.').toString(),
+        );
+      } catch (_) {
+        return (
+          success: false,
+          message: 'Gagal mengunggah bukti bayar (${res.statusCode}).'
+        );
+      }
+    } on SocketException {
+      return (success: false, message: 'Tidak bisa terhubung ke server.');
+    } on http.ClientException {
+      return (success: false, message: 'Tidak bisa terhubung ke server.');
+    } catch (e) {
+      debugPrint('UPLOAD BUKTI ERROR: $e');
+      return (success: false, message: 'Terjadi kesalahan saat upload.');
+    }
+  }
+
+  /// URL publik untuk menampilkan gambar bukti bayar.
+  /// [namaFile] bisa berupa nama file saja, atau path lengkap dari DB.
+  static String buktiUrl(String namaFile) {
+    if (namaFile.startsWith('http://') || namaFile.startsWith('https://')) {
+      return namaFile; // sudah URL lengkap
+    }
+    // Sesuaikan folder dengan backend-mu (mis. /uploads/bukti/)
+    final bersih = namaFile.startsWith('/') ? namaFile.substring(1) : namaFile;
+    return bersih.startsWith('uploads/bukti/')
+        ? '$baseUrl/$bersih'
+        : '$baseUrl/uploads/bukti/$bersih';
   }
 
   // ---------- ROOMS ----------

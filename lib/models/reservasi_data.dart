@@ -12,6 +12,8 @@ class ReservasiData {
   final int totalHarga;
   final String? catatan;
   final List<dynamic> items;
+  final DateTime? batasBayar;
+  final String? buktiBayar;
 
   const ReservasiData({
     this.id,
@@ -27,6 +29,8 @@ class ReservasiData {
     this.totalHarga = 0,
     this.catatan,
     this.items = const [],
+    this.batasBayar,
+    this.buktiBayar,
   });
 
   factory ReservasiData.fromJson(Map<String, dynamic> json) {
@@ -71,10 +75,14 @@ class ReservasiData {
           : num.tryParse(json['total_harga']?.toString() ?? '')?.round() ?? 0,
       catatan: json['catatan']?.toString(),
       items: rawItems,
+      batasBayar: json['batas_bayar'] != null
+          ? DateTime.tryParse(json['batas_bayar'].toString())
+          : null,
+      buktiBayar: json['bukti_bayar']?.toString(),
     );
   }
 
- ReservasiData copyWith({
+  ReservasiData copyWith({
     String? id,
     String? namaLengkap,
     String? email,
@@ -87,6 +95,8 @@ class ReservasiData {
     int? totalHarga,
     String? catatan,
     List<dynamic>? items,
+    DateTime? batasBayar,
+    String? buktiBayar,
   }) {
     return ReservasiData(
       id: id ?? this.id,
@@ -102,6 +112,8 @@ class ReservasiData {
       totalHarga: totalHarga ?? this.totalHarga,
       catatan: catatan ?? this.catatan,
       items: items ?? this.items,
+      batasBayar: batasBayar ?? this.batasBayar,
+      buktiBayar: buktiBayar ?? this.buktiBayar,
     );
   }
 }
