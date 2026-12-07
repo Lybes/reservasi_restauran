@@ -41,7 +41,7 @@ class _AdminReservasiScreenState extends State<AdminReservasiScreen> {
       status: _selectedFilter == 'Semua' ? null : _selectedFilter,
     );
 
-    final List<ReservasiData> list = raw.map((j) => ReservasiData.fromJson(j)).toList();
+    final List<ReservasiData> list = raw.map((j) => ReservasiData.fromJson(j)).toList(); // mengambil data dari database
 
     // Gabungkan dengan data local di ReservasiStore bila ada
     final localRiwayat = ReservasiStore.instance.riwayat;
@@ -73,7 +73,7 @@ class _AdminReservasiScreenState extends State<AdminReservasiScreen> {
         _loadReservations();
       } else {
         showMessage(context, 'Gagal memperbarui status ke database');
-      }
+      } // perubahan status ke database dan sinkronisasi
     } else {
       setState(() {
         _reservations = _reservations.map((r) {
@@ -109,14 +109,15 @@ class _AdminReservasiScreenState extends State<AdminReservasiScreen> {
 
     if (confirmed == true) {
       if (item.id != null) {
-        final ok = await ApiService.deleteReservation(item.id!);
-        if (!mounted) return;
+        final ok = await ApiService.deleteReservation(item.id!); // dialog konfirmasi
+        if (!mounted) return; 
         if (ok) {
           showMessage(context, 'Reservasi berhasil dihapus');
           _loadReservations();
-        } else {
+        } // konfirmasi ulang sebelum hapus
+        else {
           showMessage(context, 'Gagal menghapus reservasi');
-        }
+        } 
       } else {
         setState(() {
           _reservations.remove(item);
@@ -136,7 +137,7 @@ class _AdminReservasiScreenState extends State<AdminReservasiScreen> {
       final matchMenu = r.listMenu.toLowerCase().contains(query);
       return matchName || matchRoom || matchNote || matchMenu;
     }).toList();
-  }
+  } // pencarian secara lokal
 
   Color _statusColor(String status) {
     if (status.contains('Berhasil') || status.contains('dikonfirmasi')) {
@@ -147,6 +148,93 @@ class _AdminReservasiScreenState extends State<AdminReservasiScreen> {
       return AppColors.button;
     }
     return AppColors.pending;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Logika tombol aksi berdasarkan status saat ini
+  //
+  //  Menunggu Konfirmasi -> Terima, Tolak, Hapus
+  //  Berhasil            -> Tolak, Selesai, Hapus
+  //  Selesai             -> Hapus (status akhir)
+  //  Dibatalkan          -> Hapus (status akhir)
+  // ---------------------------------------------------------------------------
+
+  bool _isFinalStatus(String status) =>
+      status == 'Selesai' || status == 'Dibatalkan';
+
+  List<Widget> _buildActionButtons(ReservasiData data) {
+    switch (data.status) {
+      case 'Berhasil': // tombol: Tolak, selesai
+        return [
+          _actionButton(
+            label: 'Tolak',
+            outlined: true,
+            color: AppColors.cancel,
+            onPressed: () => _updateStatus(data, 'Dibatalkan'),
+          ),
+          _actionButton(
+            label: 'Selesai',
+            color: AppColors.button,
+            onPressed: () => _updateStatus(data, 'Selesai'),
+          ),
+        ];
+
+      case 'Selesai':
+      case 'Dibatalkan':
+        return []; // status akhir: tidak ada tombol aksi
+
+      default: // tombol: terima, tolak
+        return [
+          _actionButton(
+            label: 'Terima',
+            color: AppColors.success,
+            onPressed: () => _updateStatus(data, 'Berhasil'),
+          ),
+          _actionButton(
+            label: 'Tolak',
+            outlined: true,
+            color: AppColors.cancel,
+            onPressed: () => _updateStatus(data, 'Dibatalkan'),
+          ),
+        ];
+    }
+  }
+
+  Widget _actionButton({
+    required String label,
+    required Color color,
+    required VoidCallback onPressed,
+    bool outlined = false,
+  }) {
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(6));
+    const padding = EdgeInsets.symmetric(vertical: 8);
+
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: outlined
+            ? OutlinedButton(
+                onPressed: onPressed,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: color,
+                  side: BorderSide(color: color),
+                  padding: padding,
+                  shape: shape,
+                ),
+                child: Text(label, style: const TextStyle(fontSize: 12)),
+              )
+            : FilledButton(
+                onPressed: onPressed,
+                style: FilledButton.styleFrom(
+                  backgroundColor: color,
+                  foregroundColor: Colors.white,
+                  padding: padding,
+                  shape: shape,
+                ),
+                child: Text(label, style: const TextStyle(fontSize: 12)),
+              ),
+      ),
+    );
   }
 
   @override
@@ -334,60 +422,8 @@ class _AdminReservasiScreenState extends State<AdminReservasiScreen> {
             // Tombol Aksi Admin
             Row(
               children: [
-                if (data.status != 'Berhasil')
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: FilledButton(
-                        onPressed: () => _updateStatus(data, 'Berhasil'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.success,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                        ),
-                        child: const Text('Terima', style: TextStyle(fontSize: 12)),
-                      ),
-                    ),
-                  ),
-                if (data.status != 'Dibatalkan')
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: OutlinedButton(
-                        onPressed: () => _updateStatus(data, 'Dibatalkan'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.cancel,
-                          side: const BorderSide(color: AppColors.cancel),
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                        ),
-                        child: const Text('Tolak', style: TextStyle(fontSize: 12)),
-                      ),
-                    ),
-                  ),
-                if (data.status == 'Berhasil')
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: FilledButton(
-                        onPressed: () => _updateStatus(data, 'Selesai'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.button,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                        ),
-                        child: const Text('Selesai', style: TextStyle(fontSize: 12)),
-                      ),
-                    ),
-                  ),
+                ..._buildActionButtons(data),
+                if (_isFinalStatus(data.status)) const Spacer(),
                 IconButton(
                   icon: const Icon(Icons.delete_outline, color: AppColors.cancel, size: 20),
                   onPressed: () => _deleteReservation(data),

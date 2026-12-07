@@ -220,8 +220,8 @@ class _MenuListScreenState extends State<MenuListScreen>
                     ),
                   ),
                   PrimaryButton(
-                    label: 'Gunakan Pesanan',
-                    width: 160,
+                    label: 'Tambahkan ke Reservasi',
+                    width: 200,
                     height: 45,
                     onPressed: _selesaiDanGunakan,
                   ),

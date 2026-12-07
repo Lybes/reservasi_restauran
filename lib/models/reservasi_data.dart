@@ -11,6 +11,8 @@ class ReservasiData {
   final int totalHarga;
   final String? catatan;
   final List<dynamic> items;
+  final DateTime? batasBayar;
+  final String? buktiBayar;
 
   const ReservasiData({
     this.id,
@@ -25,6 +27,8 @@ class ReservasiData {
     this.totalHarga = 0,
     this.catatan,
     this.items = const [],
+    this.batasBayar,
+    this.buktiBayar,
   });
 
   factory ReservasiData.fromJson(Map<String, dynamic> json) {
@@ -32,10 +36,10 @@ class ReservasiData {
     String menuText = '';
     final rawItems = json['items'] as List<dynamic>? ?? [];
     if (rawItems.isNotEmpty) {
-      menuText = rawItems
-          .map((i) => '${i['nama']} (${i['jumlah']}x)')
-          .join(', ');
-    } else if (json['catatan'] != null && json['catatan'].toString().isNotEmpty) {
+      menuText =
+          rawItems.map((i) => '${i['nama']} (${i['jumlah']}x)').join(', ');
+    } else if (json['catatan'] != null &&
+        json['catatan'].toString().isNotEmpty) {
       menuText = json['catatan'].toString();
     } else {
       menuText = 'Tidak ada pesanan menu';
@@ -48,11 +52,13 @@ class ReservasiData {
     }
 
     final jamMulai = json['jam_mulai']?.toString().substring(0, 5) ?? '12:00';
-    final jamSelesai = json['jam_selesai']?.toString().substring(0, 5) ?? '14:00';
+    final jamSelesai =
+        json['jam_selesai']?.toString().substring(0, 5) ?? '14:00';
 
     return ReservasiData(
       id: json['id'] as int?,
-      namaLengkap: (json['customer_name'] ?? json['user_nama'] ?? 'Pelanggan').toString(),
+      namaLengkap: (json['customer_name'] ?? json['user_nama'] ?? 'Pelanggan')
+          .toString(),
       email: json['user_email']?.toString(),
       tanggalKedatangan: tanggalStr,
       waktu: '$jamMulai - $jamSelesai',
@@ -65,6 +71,10 @@ class ReservasiData {
           : int.tryParse(json['total_harga']?.toString() ?? '0') ?? 0,
       catatan: json['catatan']?.toString(),
       items: rawItems,
+      batasBayar: json['batas_bayar'] != null
+          ? DateTime.tryParse(json['batas_bayar'].toString())
+          : null,
+      buktiBayar: json['bukti_bayar']?.toString(),
     );
   }
 
@@ -81,6 +91,8 @@ class ReservasiData {
     int? totalHarga,
     String? catatan,
     List<dynamic>? items,
+    DateTime? batasBayar,
+    String? buktiBayar,
   }) {
     return ReservasiData(
       id: id ?? this.id,
@@ -95,6 +107,8 @@ class ReservasiData {
       totalHarga: totalHarga ?? this.totalHarga,
       catatan: catatan ?? this.catatan,
       items: items ?? this.items,
+      batasBayar: batasBayar ?? this.batasBayar,
+      buktiBayar: buktiBayar ?? this.buktiBayar,
     );
   }
 }
