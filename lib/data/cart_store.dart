@@ -20,7 +20,7 @@ class CartStore extends ChangeNotifier {
   CartStore._();
   static final CartStore instance = CartStore._();
 
-  final Map<String, CartItem> _items = {};
+  final Map<int, CartItem> _items = {};
 
   List<CartItem> get items => _items.values.toList();
 
@@ -28,7 +28,7 @@ class CartStore extends ChangeNotifier {
 
   int get totalPrice => _items.values.fold(0, (sum, i) => sum + i.subtotal);
 
-  int getQuantity(String itemName) => _items[itemName]?.quantity ?? 0;
+  int getQuantity(int itemId) => _items[itemId]?.quantity ?? 0;
 
   bool get isEmpty => _items.isEmpty;
 
@@ -38,21 +38,21 @@ class CartStore extends ChangeNotifier {
 
   // Create / Add item
   void addItem(MenuItem item) {
-    if (_items.containsKey(item.name)) {
-      _items[item.name]!.quantity++;
+    if (_items.containsKey(item.id)) {
+      _items[item.id]!.quantity++;
     } else {
-      _items[item.name] = CartItem(item: item, quantity: 1);
+      _items[item.id] = CartItem(item: item, quantity: 1);
     }
     notifyListeners();
   }
 
   // Update / Decrease item
   void decreaseItem(MenuItem item) {
-    if (!_items.containsKey(item.name)) return;
-    if (_items[item.name]!.quantity > 1) {
-      _items[item.name]!.quantity--;
+    if (!_items.containsKey(item.id)) return;
+    if (_items[item.id]!.quantity > 1) {
+      _items[item.id]!.quantity--;
     } else {
-      _items.remove(item.name);
+      _items.remove(item.id);
     }
     notifyListeners();
   }
@@ -60,20 +60,20 @@ class CartStore extends ChangeNotifier {
   // Update / Set exact quantity
   void setQuantity(MenuItem item, int qty) {
     if (qty <= 0) {
-      _items.remove(item.name);
+      _items.remove(item.id);
     } else {
-      if (_items.containsKey(item.name)) {
-        _items[item.name]!.quantity = qty;
+      if (_items.containsKey(item.id)) {
+        _items[item.id]!.quantity = qty;
       } else {
-        _items[item.name] = CartItem(item: item, quantity: qty);
+        _items[item.id] = CartItem(item: item, quantity: qty);
       }
     }
     notifyListeners();
   }
 
   // Delete / Remove specific item
-  void removeItem(String itemName) {
-    _items.remove(itemName);
+  void removeItem(int itemId) {
+    _items.remove(itemId);
     notifyListeners();
   }
 

@@ -1,3 +1,5 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -126,19 +128,50 @@ class ApiService {
   }
 
   // ---------- STATS (ADMIN) ----------
-  static Future<Map<String, dynamic>?> fetchAdminStats() async {
-    try {
-      final res = await http
-          .get(Uri.parse('$baseUrl/admin/stats'))
-          .timeout(const Duration(seconds: 8));
-      if (res.statusCode == 200) {
-        return jsonDecode(res.body) as Map<String, dynamic>;
+ static Future<Map<String, dynamic>?> fetchAdminStats() async {
+  try {
+    final snapshot = await FirebaseFirestore.instance
+        .collection('reservations')
+        .get();
+
+    int totalReservations = snapshot.docs.length;
+    int pendingReservations = 0;
+    int confirmedReservations = 0;
+    num totalRevenue = 0;
+
+    for (final doc in snapshot.docs) {
+      final data = doc.data();
+      final status = data['status']?.toString() ?? '';
+
+      final harga =
+          num.tryParse(data['total_harga'].toString()) ?? 0;
+
+      if (status == 'Menunggu Konfirmasi') {
+        pendingReservations++;
       }
-    } catch (e) {
-      debugPrint('FETCH STATS ERROR: $e');
+
+      if (status == 'Berhasil') {
+        confirmedReservations++;
+      }
+
+      if (status == 'Berhasil' || status == 'Selesai') {
+        totalRevenue += harga;
+      }
     }
+
+    debugPrint('DASHBOARD FIREBASE BERHASIL DIMUAT');
+
+    return {
+      'total_reservations': totalReservations,
+      'pending_reservations': pendingReservations,
+      'confirmed_reservations': confirmedReservations,
+      'total_revenue': totalRevenue,
+    };
+  } catch (e) {
+    debugPrint('FETCH STATS FIREBASE ERROR: $e');
     return null;
   }
+}
 
   // ---------- RESERVATIONS ----------
   static Future<List<Map<String, dynamic>>> fetchReservations({
@@ -146,27 +179,74 @@ class ApiService {
     String? status,
   }) async {
     try {
-      final uri = Uri.parse('$baseUrl/reservations').replace(
-        queryParameters: {
-          if (userId != null) 'user_id': userId.toString(),
-          if (status != null && status != 'Semua') 'status': status,
-        },
-      );
-      final res = await http.get(uri).timeout(const Duration(seconds: 10));
-      if (res.statusCode == 200) {
-        final list = jsonDecode(res.body) as List<dynamic>;
-        return list.map((e) => e as Map<String, dynamic>).toList();
+      final user = FirebaseAuth.instance.currentUser;
+
+      if (user == null) return [];
+
+      final db = FirebaseFirestore.instance;
+
+      final userDoc = await db.collection('users').doc(user.uid).get();
+
+      final role = userDoc.data()?['role'];
+
+      Query<Map<String, dynamic>> query = db.collection('reservations');
+
+      if (role != 'admin') {
+        query = query.where(
+          'user_id',
+          isEqualTo: user.uid,
+        );
       }
+
+      final snapshot = await query.get();
+
+      final reservations = snapshot.docs.map((doc) {
+        return {
+          ...doc.data(),
+          'id': doc.id,
+        };
+      }).toList();
+
+      if (status != null && status != 'Semua') {
+        reservations.removeWhere(
+          (data) => data['status'] != status,
+        );
+      }
+
+      reservations.sort((a, b) => (b['tanggal'] ?? '').toString().compareTo(
+            (a['tanggal'] ?? '').toString(),
+          ));
+
+      debugPrint('TOTAL RESERVASI: ${reservations.length}');
+
+      return reservations;
     } catch (e) {
-      debugPrint('FETCH RESERVATIONS ERROR: $e');
+      debugPrint('FETCH RESERVATIONS FIREBASE ERROR: $e');
+      return [];
     }
-    return [];
+  }
+
+  static Future<List<String>> fetchArrivalTimes() async {
+    final times = <String>[];
+
+    for (int hour = 12; hour <= 22; hour++) {
+      for (int minute = 0; minute < 60; minute += 30) {
+        if (hour == 22 && minute > 0) break;
+
+        times.add(
+          '${hour.toString().padLeft(2, '0')}:'
+          '${minute.toString().padLeft(2, '0')}',
+        );
+      }
+    }
+
+    return times;
   }
 
   static Future<bool> createReservation({
     int? userId,
     required String customerName,
-    required String roomName,
+    required int roomId,
     required String tanggal,
     required String waktu,
     required String jumlahOrang,
@@ -175,64 +255,167 @@ class ApiService {
     List<Map<String, dynamic>> items = const [],
   }) async {
     try {
-      final uid = userId ?? await currentUserId();
-      // Pisahkan waktu jika berformat "18:00 - 20:00" atau "18:00"
+      final user = FirebaseAuth.instance.currentUser;
+
+      debugPrint('PROSES RESERVASI DIMULAI');
+
+      if (user == null) {
+        debugPrint('ERROR: User Firebase belum login');
+        return false;
+      }
+
+      debugPrint('USER UID: ${user.uid}');
+
+      final db = FirebaseFirestore.instance;
+
+      final userDoc = await db.collection('users').doc(user.uid).get();
+
+      final roomDoc = await db.collection('rooms').doc(roomId.toString()).get();
+
+      final userData = userDoc.data();
+      final roomData = roomDoc.data();
+
+      if (userData == null) {
+        debugPrint('ERROR: Data pengguna tidak ditemukan');
+        return false;
+      }
+
+      if (roomData == null) {
+        debugPrint('ERROR: Data ruangan tidak ditemukan');
+        return false;
+      }
+
       String jamMulai = waktu.trim();
       String jamSelesai = '';
+
       if (jamMulai.contains('-')) {
         final parts = jamMulai.split('-');
         jamMulai = parts[0].trim();
         jamSelesai = parts[1].trim();
       }
 
-      final res = await http
-          .post(
-            Uri.parse('$baseUrl/reservations'),
-            headers: _headers,
-            body: jsonEncode({
-              'user_id': uid,
-              'ruangan_nama': roomName,
-              'customer_name': customerName,
-              'tanggal': tanggal,
-              'jam_mulai': jamMulai,
-              'jam_selesai': jamSelesai.isNotEmpty ? jamSelesai : null,
-              'jumlah_orang': jumlahOrang,
-              'catatan': catatan,
-              'total_harga': totalHarga,
-              'items': items,
-            }),
-          )
-          .timeout(const Duration(seconds: 10));
+      final jumlah = int.tryParse(jumlahOrang);
 
-      return res.statusCode == 201;
+      if (jumlah == null || jumlah <= 0) return false;
+      // Menghitung jam selesai (durasi 2 jam)
+      final timeParts = jamMulai.split(':');
+      final startHour = int.parse(timeParts[0]);
+      final startMinute = int.parse(timeParts[1]);
+
+      final endTime = DateTime(
+        2000,
+        1,
+        1,
+        startHour,
+        startMinute,
+      ).add(const Duration(hours: 2));
+
+      jamSelesai = '${endTime.hour.toString().padLeft(2, '0')}:'
+          '${endTime.minute.toString().padLeft(2, '0')}';
+
+// Menghitung harga ruangan
+      final hargaRuangan = (roomData['harga_per_jam'] as num).toInt() * 2;
+
+// Menghitung harga dan detail menu
+      int totalMenu = 0;
+      final detailItems = <Map<String, dynamic>>[];
+
+      for (final item in items) {
+        final menuDoc = await db
+            .collection('menu')
+            .doc(item['menu_item_id'].toString())
+            .get();
+
+        final menuData = menuDoc.data();
+
+        if (menuData == null) {
+          throw Exception('Menu tidak ditemukan');
+        }
+
+        final qty = (item['jumlah'] as num).toInt();
+        final harga = (menuData['harga'] as num).toInt();
+
+        if (qty <= 0) {
+          throw Exception('Jumlah menu tidak valid');
+        }
+
+        final subtotal = harga * qty;
+        totalMenu += subtotal;
+
+        detailItems.add({
+          'menu_item_id': item['menu_item_id'],
+          'nama': menuData['nama'],
+          'kategori': menuData['kategori'],
+          'harga': harga,
+          'jumlah': qty,
+          'subtotal': subtotal,
+          'gambar': menuData['gambar'],
+        });
+      }
+
+      final totalReservasi = hargaRuangan + totalMenu;
+
+      final reservation = db.collection('reservations').doc();
+      debugPrint('RESERVASI BERHASIL DISIMPAN');
+      debugPrint('ID RESERVASI: ${reservation.id}');
+
+      await reservation.set({
+        'id': reservation.id,
+        'user_id': user.uid,
+        'room_id': roomId,
+        'customer_name': customerName,
+        'tanggal': tanggal,
+        'jam_mulai': jamMulai,
+        'jam_selesai': jamSelesai,
+        'jumlah_orang': jumlah,
+        'catatan': catatan,
+        'total_harga': totalReservasi,
+        'status': 'Berhasil',
+        'nama_ruangan': roomData['nama_ruangan'],
+        'room_gambar': roomData['gambar'],
+        'user_nama': userData['nama'],
+        'user_email': user.email,
+        'items': detailItems,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      return true;
     } catch (e) {
-      debugPrint('CREATE RESERVATION ERROR: $e');
+      debugPrint('CREATE RESERVATION FIREBASE ERROR: $e');
       return false;
     }
   }
 
-  static Future<bool> updateReservationStatus(int id, String status) async {
+  static Future<bool> updateReservationStatus(
+    Object id,
+    String status,
+  ) async {
     try {
-      final res = await http
-          .put(
-            Uri.parse('$baseUrl/reservations/$id/status'),
-            headers: _headers,
-            body: jsonEncode({'status': status}),
-          )
-          .timeout(const Duration(seconds: 10));
-      return res.statusCode == 200;
+      await FirebaseFirestore.instance
+          .collection('reservations')
+          .doc(id.toString())
+          .update({
+        'status': status,
+      });
+
+      debugPrint('STATUS BERHASIL DIPERBARUI');
+
+      return true;
     } catch (e) {
-      debugPrint('UPDATE STATUS ERROR: $e');
+      debugPrint('UPDATE STATUS FIREBASE ERROR: $e');
       return false;
     }
   }
 
-  static Future<bool> deleteReservation(int id) async {
+  static Future<bool> deleteReservation(String id) async {
     try {
-      final res = await http
-          .delete(Uri.parse('$baseUrl/reservations/$id'))
-          .timeout(const Duration(seconds: 10));
-      return res.statusCode == 200;
+      await FirebaseFirestore.instance
+          .collection('reservations')
+          .doc(id)
+          .delete();
+
+      debugPrint('RESERVASI BERHASIL DIHAPUS: $id');
+      return true;
     } catch (e) {
       debugPrint('DELETE RESERVATION ERROR: $e');
       return false;
@@ -240,105 +423,144 @@ class ApiService {
   }
 
   // ---------- ROOMS ----------
-  static Future<List<Map<String, dynamic>>> fetchRooms() async {
+  static Future<List<Map<String, dynamic>>> fetchRooms(
+      {bool reportError = false}) async {
     try {
-      final res =
-          await http.get(Uri.parse('$baseUrl/rooms')).timeout(const Duration(seconds: 8));
-      if (res.statusCode == 200) {
-        final list = jsonDecode(res.body) as List<dynamic>;
-        return list.map((e) => e as Map<String, dynamic>).toList();
+      final snapshot = await FirebaseFirestore.instance
+          .collection('rooms')
+          .orderBy('id')
+          .get();
+
+      final rooms = snapshot.docs.map((doc) => doc.data()).toList();
+
+      final guestLabel = RegExp(
+        r'\b(orang|tamu)\b',
+        caseSensitive: false,
+      );
+
+      for (final room in rooms) {
+        final description = room['deskripsi'];
+
+        if (description is String) {
+          room['deskripsi'] = description.replaceAll(guestLabel, 'pelanggan');
+        }
       }
+
+      return rooms;
     } catch (e) {
-      debugPrint('FETCH ROOMS ERROR: $e');
+      debugPrint('FETCH ROOMS FIREBASE ERROR: $e');
     }
+
+    if (reportError) {
+      throw Exception('Gagal memuat katalog');
+    }
+
     return [];
   }
 
   static Future<bool> addRoom({
-    required String nama,
-    required int kapasitas,
-    required int hargaPerJam,
-    required String deskripsi,
-    String? gambar,
-  }) async {
-    try {
-      final res = await http
-          .post(
-            Uri.parse('$baseUrl/rooms'),
-            headers: _headers,
-            body: jsonEncode({
-              'nama_ruangan': nama,
-              'kapasitas': kapasitas,
-              'harga_per_jam': hargaPerJam,
-              'deskripsi': deskripsi,
-              'gambar': gambar,
-            }),
-          )
-          .timeout(const Duration(seconds: 10));
-      return res.statusCode == 201;
-    } catch (e) {
-      debugPrint('ADD ROOM ERROR: $e');
-      return false;
-    }
+  required String nama,
+  required int kapasitas,
+  required int hargaPerJam,
+  required String deskripsi,
+  String? gambar,
+}) async {
+  try {
+    final db = FirebaseFirestore.instance;
+
+    final snapshot = await db
+        .collection('rooms')
+        .orderBy('id', descending: true)
+        .limit(1)
+        .get();
+
+    final int newId = snapshot.docs.isEmpty
+        ? 1
+        : (snapshot.docs.first.data()['id'] as num).toInt() + 1;
+
+    await db.collection('rooms').doc(newId.toString()).set({
+      'id': newId,
+      'nama_ruangan': nama,
+      'kapasitas': kapasitas,
+      'harga_per_jam': hargaPerJam,
+      'deskripsi': deskripsi,
+      'gambar': gambar ?? '',
+    });
+
+    debugPrint('RUANGAN BERHASIL DITAMBAHKAN');
+    return true;
+  } catch (e) {
+    debugPrint('ADD ROOM FIREBASE ERROR: $e');
+    return false;
   }
+}
 
   static Future<bool> updateRoom({
-    required int id,
-    required String nama,
-    required int kapasitas,
-    required int hargaPerJam,
-    required String deskripsi,
-    String? gambar,
-  }) async {
-    try {
-      final res = await http
-          .put(
-            Uri.parse('$baseUrl/rooms/$id'),
-            headers: _headers,
-            body: jsonEncode({
-              'nama_ruangan': nama,
-              'kapasitas': kapasitas,
-              'harga_per_jam': hargaPerJam,
-              'deskripsi': deskripsi,
-              'gambar': gambar,
-            }),
-          )
-          .timeout(const Duration(seconds: 10));
-      return res.statusCode == 200;
-    } catch (e) {
-      debugPrint('UPDATE ROOM ERROR: $e');
-      return false;
-    }
+  required int id,
+  required String nama,
+  required int kapasitas,
+  required int hargaPerJam,
+  required String deskripsi,
+  String? gambar,
+}) async {
+  try {
+    await FirebaseFirestore.instance
+        .collection('rooms')
+        .doc(id.toString())
+        .update({
+      'nama_ruangan': nama,
+      'kapasitas': kapasitas,
+      'harga_per_jam': hargaPerJam,
+      'deskripsi': deskripsi,
+      if (gambar != null) 'gambar': gambar,
+    });
+
+    debugPrint('RUANGAN BERHASIL DIPERBARUI');
+    return true;
+  } catch (e) {
+    debugPrint('UPDATE ROOM FIREBASE ERROR: $e');
+    return false;
   }
+}
 
   static Future<bool> deleteRoom(int id) async {
-    try {
-      final res = await http
-          .delete(Uri.parse('$baseUrl/rooms/$id'))
-          .timeout(const Duration(seconds: 10));
-      return res.statusCode == 200;
-    } catch (e) {
-      debugPrint('DELETE ROOM ERROR: $e');
-      return false;
-    }
+  try {
+    await FirebaseFirestore.instance
+        .collection('rooms')
+        .doc(id.toString())
+        .delete();
+
+    debugPrint('RUANGAN BERHASIL DIHAPUS');
+    return true;
+  } catch (e) {
+    debugPrint('DELETE ROOM FIREBASE ERROR: $e');
+    return false;
   }
+}
 
   // ---------- MENU ----------
-  static Future<List<Map<String, dynamic>>> fetchMenu({String? kategori}) async {
+  static Future<List<Map<String, dynamic>>> fetchMenu(
+      {String? kategori, bool reportError = false}) async {
     try {
-      final uri = Uri.parse('$baseUrl/menu').replace(
-        queryParameters: {
-          if (kategori != null && kategori.isNotEmpty) 'kategori': kategori,
-        },
-      );
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
-      if (res.statusCode == 200) {
-        final list = jsonDecode(res.body) as List<dynamic>;
-        return list.map((e) => e as Map<String, dynamic>).toList();
+      Query<Map<String, dynamic>> query =
+          FirebaseFirestore.instance.collection('menu');
+
+      if (kategori != null && kategori.isNotEmpty) {
+        query = query.where('kategori', isEqualTo: kategori);
       }
+
+      final snapshot = await query.get();
+
+      final menus = snapshot.docs.map((doc) => doc.data()).toList();
+
+      menus.sort((a, b) => (a['id'] as int).compareTo(b['id'] as int));
+
+      return menus;
     } catch (e) {
       debugPrint('FETCH MENU ERROR: $e');
     }
+
+    if (reportError) throw Exception('Gagal memuat katalog');
     return [];
   }
 
@@ -349,21 +571,30 @@ class ApiService {
     String? gambar,
   }) async {
     try {
-      final res = await http
-          .post(
-            Uri.parse('$baseUrl/menu'),
-            headers: _headers,
-            body: jsonEncode({
-              'nama': nama,
-              'kategori': kategori,
-              'harga': harga,
-              'gambar': gambar,
-            }),
-          )
-          .timeout(const Duration(seconds: 10));
-      return res.statusCode == 201;
+      final db = FirebaseFirestore.instance;
+
+      final snapshot = await db
+          .collection('menu')
+          .orderBy('id', descending: true)
+          .limit(1)
+          .get();
+
+      final int newId = snapshot.docs.isEmpty
+          ? 1
+          : (snapshot.docs.first.data()['id'] as num).toInt() + 1;
+
+      await db.collection('menu').doc(newId.toString()).set({
+        'id': newId,
+        'nama': nama,
+        'kategori': kategori,
+        'harga': harga,
+        'gambar': gambar ?? '',
+      });
+
+      debugPrint('MENU BERHASIL DITAMBAHKAN');
+      return true;
     } catch (e) {
-      debugPrint('ADD MENU ERROR: $e');
+      debugPrint('ADD MENU FIREBASE ERROR: $e');
       return false;
     }
   }
@@ -376,33 +607,35 @@ class ApiService {
     String? gambar,
   }) async {
     try {
-      final res = await http
-          .put(
-            Uri.parse('$baseUrl/menu/$id'),
-            headers: _headers,
-            body: jsonEncode({
-              'nama': nama,
-              'kategori': kategori,
-              'harga': harga,
-              'gambar': gambar,
-            }),
-          )
-          .timeout(const Duration(seconds: 10));
-      return res.statusCode == 200;
+      await FirebaseFirestore.instance
+          .collection('menu')
+          .doc(id.toString())
+          .update({
+        'nama': nama,
+        'kategori': kategori,
+        'harga': harga,
+        if (gambar != null) 'gambar': gambar,
+      });
+
+      debugPrint('MENU BERHASIL DIPERBARUI');
+      return true;
     } catch (e) {
-      debugPrint('UPDATE MENU ERROR: $e');
+      debugPrint('UPDATE MENU FIREBASE ERROR: $e');
       return false;
     }
   }
 
   static Future<bool> deleteMenu(int id) async {
     try {
-      final res = await http
-          .delete(Uri.parse('$baseUrl/menu/$id'))
-          .timeout(const Duration(seconds: 10));
-      return res.statusCode == 200;
+      await FirebaseFirestore.instance
+          .collection('menu')
+          .doc(id.toString())
+          .delete();
+
+      debugPrint('MENU BERHASIL DIHAPUS');
+      return true;
     } catch (e) {
-      debugPrint('DELETE MENU ERROR: $e');
+      debugPrint('DELETE MENU FIREBASE ERROR: $e');
       return false;
     }
   }

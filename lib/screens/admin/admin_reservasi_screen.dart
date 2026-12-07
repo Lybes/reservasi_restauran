@@ -1,6 +1,7 @@
+import '../../widgets/reservation_photo.dart';
+import '../../widgets/restaurant_layout.dart';
 import 'package:flutter/material.dart';
 
-import '../../data/reservasi_store.dart';
 import '../../models/reservasi_data.dart';
 import '../../services/api_service.dart';
 import '../../theme/app_colors.dart';
@@ -26,6 +27,24 @@ class _AdminReservasiScreenState extends State<AdminReservasiScreen> {
   String _selectedFilter = 'Semua';
   String _searchQuery = '';
 
+  DateTime? _date = DateUtils.dateOnly(DateTime.now());
+  TimeOfDay? _arrival;
+
+  Future<void> _pickDate() async {
+    final date = await showDatePicker(
+        context: context,
+        initialDate: _date ?? DateTime.now(),
+        firstDate: DateTime(1900),
+        lastDate: DateTime(2100, 12, 31));
+    if (mounted && date != null) setState(() => _date = date);
+  }
+
+  Future<void> _pickTime() async {
+    final time = await showTimePicker(
+        context: context, initialTime: _arrival ?? TimeOfDay.now());
+    if (mounted && time != null) setState(() => _arrival = time);
+  }
+
   bool _loading = true;
   List<ReservasiData> _reservations = [];
 
@@ -41,21 +60,8 @@ class _AdminReservasiScreenState extends State<AdminReservasiScreen> {
       status: _selectedFilter == 'Semua' ? null : _selectedFilter,
     );
 
-    final List<ReservasiData> list = raw.map((j) => ReservasiData.fromJson(j)).toList();
-
-    // Gabungkan dengan data local di ReservasiStore bila ada
-    final localRiwayat = ReservasiStore.instance.riwayat;
-    for (final loc in localRiwayat) {
-      final exists = list.any((r) =>
-          r.namaLengkap == loc.namaLengkap &&
-          r.tanggalKedatangan == loc.tanggalKedatangan &&
-          r.waktu == loc.waktu);
-      if (!exists) {
-        if (_selectedFilter == 'Semua' || loc.status == _selectedFilter) {
-          list.insert(0, loc);
-        }
-      }
-    }
+    final List<ReservasiData> list =
+        raw.map((j) => ReservasiData.fromJson(j)).toList();
 
     if (!mounted) return;
     setState(() {
@@ -92,7 +98,8 @@ class _AdminReservasiScreenState extends State<AdminReservasiScreen> {
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         title: const Text('Hapus Reservasi'),
-        content: Text('Yakin ingin menghapus reservasi atas nama "${item.namaLengkap}"?'),
+        content: Text(
+            'Yakin ingin menghapus reservasi atas nama "${item.namaLengkap}"?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -129,6 +136,16 @@ class _AdminReservasiScreenState extends State<AdminReservasiScreen> {
 
   List<ReservasiData> get _filteredReservations {
     return _reservations.where((r) {
+      if (_date != null &&
+          r.tanggalKedatangan != _date!.toIso8601String().split('T').first) {
+        return false;
+      }
+      if (_arrival != null) {
+        final hour = _arrival!.hour.toString().padLeft(2, '0');
+        final minute = _arrival!.minute.toString().padLeft(2, '0');
+        final clock = '$hour:$minute';
+        if (r.waktu.split(' - ').first != clock) return false;
+      }
       final query = _searchQuery.toLowerCase();
       final matchName = r.namaLengkap.toLowerCase().contains(query);
       final matchRoom = r.ruangan.toLowerCase().contains(query);
@@ -151,116 +168,67 @@ class _AdminReservasiScreenState extends State<AdminReservasiScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header model RiwayatScreen pelanggan
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Kelola Reservasi',
-                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.refresh, color: AppColors.primary),
-                    onPressed: _loadReservations,
-                    tooltip: 'Segarkan',
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-
-              // Search box model pelanggan
-              TextField(
-                onChanged: (v) => setState(() => _searchQuery = v),
-                style: const TextStyle(color: AppColors.textDark),
-                decoration: InputDecoration(
-                  hintText: 'Cari nama tamu, meja, menu...',
-                  prefixIcon: const Icon(Icons.search, size: 20, color: AppColors.textMuted),
-                  filled: true,
-                  fillColor: AppColors.fieldBg,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.all(12),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              // Filter Chips
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: _filters.map((filter) {
-                    final isSelected = _selectedFilter == filter;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(
-                          filter,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                            color: isSelected ? Colors.white : AppColors.textDark,
-                          ),
-                        ),
-                        selected: isSelected,
-                        selectedColor: AppColors.button,
-                        backgroundColor: AppColors.fieldBg,
-                        showCheckmark: false,
-                        onSelected: (_) {
-                          setState(() => _selectedFilter = filter);
-                          _loadReservations();
-                        },
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-
-              const SizedBox(height: 12),
-              const Divider(height: 1, color: AppColors.divider),
-              const SizedBox(height: 12),
-
-              // Reservation List (Model _RiwayatCard Pelanggan)
-              Expanded(
-                child: _loading
-                    ? const Center(
-                        child: CircularProgressIndicator(color: AppColors.primary),
-                      )
-                    : _filteredReservations.isEmpty
-                        ? const Center(
-                            child: Text(
-                              'Belum ada riwayat reservasi yang tercatat.',
-                              style: TextStyle(fontSize: 16, color: Color(0xFF888888)),
-                            ),
-                          )
-                        : RefreshIndicator(
-                            color: AppColors.primary,
-                            onRefresh: _loadReservations,
-                            child: ListView.builder(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              itemCount: _filteredReservations.length,
-                              itemBuilder: (context, index) {
-                                final resv = _filteredReservations[index];
-                                return _buildRiwayatCardModel(resv);
-                              },
-                            ),
-                          ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final rows = _filteredReservations;
+    return RestaurantPage(onRefresh: _loadReservations, children: [
+      const RestaurantBanner(title: 'Kelola reservasi', photo: 'vvip.png'),
+      const SizedBox(height: 20),
+      CatalogSearch(
+          hint: 'Cari pelanggan, ruangan, atau menu',
+          onChanged: (value) => setState(() => _searchQuery = value)),
+      const SizedBox(height: 12),
+      Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.divider)),
+          child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilledButton.tonalIcon(
+                    onPressed: _pickDate,
+                    icon: const Icon(Icons.calendar_today),
+                    label: Text(_date == null
+                        ? 'Semua tanggal'
+                        : (DateUtils.isSameDay(_date, DateTime.now())
+                                ? 'Hari ini · '
+                                : '') +
+                            MaterialLocalizations.of(context)
+                                .formatMediumDate(_date!))),
+                OutlinedButton.icon(
+                    onPressed: _pickTime,
+                    icon: const Icon(Icons.access_time),
+                    label: Text(_arrival == null
+                        ? 'Semua waktu'
+                        : _arrival!.format(context))),
+                if (_date != null || _arrival != null)
+                  TextButton(
+                      onPressed: () => setState(() {
+                            _date = null;
+                            _arrival = null;
+                          }),
+                      child: const Text('Semua jadwal')),
+              ])),
+      const SizedBox(height: 12),
+      CatalogFilters(
+          options: _filters,
+          selected: _selectedFilter,
+          onSelect: (value) {
+            setState(() => _selectedFilter = value);
+            _loadReservations();
+          }),
+      const SizedBox(height: 16),
+      if (_loading)
+        const Center(child: CircularProgressIndicator())
+      else if (rows.isEmpty)
+        const RestaurantEmpty(
+            'Tidak ada reservasi yang sesuai.', Icons.event_note_outlined)
+      else
+        CatalogWrap(
+            minWidth: 380, children: rows.map(_buildRiwayatCardModel).toList()),
+    ]);
   }
 
   /// Model kartu yang identik dengan _RiwayatCard di riwayat_screen.dart pelanggan
@@ -268,19 +236,23 @@ class _AdminReservasiScreenState extends State<AdminReservasiScreen> {
     final statusColor = _statusColor(data.status);
 
     return Card(
-      elevation: 4,
+      elevation: 0,
       color: Colors.white,
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: AppColors.divider)),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            ReservationPhoto(data.roomImage),
+            const SizedBox(height: 12),
             // Nama Ruangan (sama persis dengan _RiwayatCard)
             Text(
               data.ruangan,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              style: editorialTitle.copyWith(fontSize: 24),
             ),
             const SizedBox(height: 8),
 
@@ -310,23 +282,18 @@ class _AdminReservasiScreenState extends State<AdminReservasiScreen> {
             ],
             const SizedBox(height: 6),
 
-            // Baris Status (sama persis dengan _RiwayatCard)
-            Row(
-              children: [
-                const Text(
-                  'Status: ',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                Text(
-                  data.status,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: statusColor,
-                  ),
-                ),
-              ],
-            ),
-
+            DecoratedBox(
+                decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: .1),
+                    borderRadius: BorderRadius.circular(20)),
+                child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                    child: Text(data.status,
+                        style: TextStyle(
+                            color: statusColor,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600)))),
             const SizedBox(height: 12),
             const Divider(height: 1, color: AppColors.divider),
             const SizedBox(height: 8),
@@ -348,7 +315,8 @@ class _AdminReservasiScreenState extends State<AdminReservasiScreen> {
                             borderRadius: BorderRadius.circular(6),
                           ),
                         ),
-                        child: const Text('Terima', style: TextStyle(fontSize: 12)),
+                        child: const Text('Terima',
+                            style: TextStyle(fontSize: 12)),
                       ),
                     ),
                   ),
@@ -366,7 +334,8 @@ class _AdminReservasiScreenState extends State<AdminReservasiScreen> {
                             borderRadius: BorderRadius.circular(6),
                           ),
                         ),
-                        child: const Text('Tolak', style: TextStyle(fontSize: 12)),
+                        child:
+                            const Text('Tolak', style: TextStyle(fontSize: 12)),
                       ),
                     ),
                   ),
@@ -384,12 +353,14 @@ class _AdminReservasiScreenState extends State<AdminReservasiScreen> {
                             borderRadius: BorderRadius.circular(6),
                           ),
                         ),
-                        child: const Text('Selesai', style: TextStyle(fontSize: 12)),
+                        child: const Text('Selesai',
+                            style: TextStyle(fontSize: 12)),
                       ),
                     ),
                   ),
                 IconButton(
-                  icon: const Icon(Icons.delete_outline, color: AppColors.cancel, size: 20),
+                  icon: const Icon(Icons.delete_outline,
+                      color: AppColors.cancel, size: 20),
                   onPressed: () => _deleteReservation(data),
                   tooltip: 'Hapus reservasi',
                 ),

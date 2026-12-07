@@ -13,9 +13,23 @@ const pool = mysql.createPool({
   user: process.env.DB_USER || 'root',
   password: process.env.DB_PASSWORD || '',
   database: process.env.DB_NAME || 'db_reservasipml',
+  dateStrings: ['DATE'],
   waitForConnections: true,
   connectionLimit: 10,
 });
+
+// Jam operasional dan durasi reservasi (menit sejak tengah malam).
+const openingMinute = 12 * 60;
+const closingMinute = 24 * 60;
+const bookingMinutes = 120;
+const intervalMinutes = 30;
+const clockTime = minute => [Math.floor(minute / 60) % 24, minute % 60]
+  .map(part => String(part).padStart(2, '0')).join(':');
+const arrivalTimes = [];
+for (let start = openingMinute; start + bookingMinutes <= closingMinute; start += intervalMinutes) {
+  arrivalTimes.push(clockTime(start));
+}
+app.get('/arrival-times', (req, res) => res.json(arrivalTimes));
 
 // ---------- AUTH ----------
 app.post('/register', async (req, res) => {
@@ -89,7 +103,7 @@ app.post('/rooms', async (req, res) => {
 
     const [r] = await pool.query(
       'INSERT INTO rooms (nama_ruangan, kapasitas, harga_per_jam, gambar, deskripsi) VALUES (?, ?, ?, ?, ?)',
-      [nama_ruangan, kapasitas || 10, harga_per_jam || 50000, gambar || null, deskripsi || '']
+      [nama_ruangan, kapasitas, harga_per_jam, gambar || null, deskripsi || '']
     );
     res.status(201).json({ id: r.insertId, message: 'Ruangan berhasil ditambahkan' });
   } catch (e) {
@@ -188,31 +202,15 @@ app.post('/reservations', async (req, res) => {
       jam_selesai,
       jumlah_orang,
       catatan,
-      total_harga,
       items = [],
     } = req.body;
 
-    // Fallback user_id if not provided
-    if (!user_id) {
-      const [[firstUser]] = await conn.query('SELECT id FROM users LIMIT 1');
-      user_id = firstUser ? firstUser.id : 1;
-    }
-
-    // Resolve room_id if room name is provided
+    if (!user_id) return res.status(400).json({ message: 'Pengguna diperlukan' });
     if (!room_id && ruangan_nama) {
-      const [[foundRoom]] = await conn.query(
-        'SELECT id, harga_per_jam FROM rooms WHERE nama_ruangan LIKE ? LIMIT 1',
-        [`%${ruangan_nama}%`]
-      );
-      if (foundRoom) {
-        room_id = foundRoom.id;
-      }
+      const [[match]] = await conn.query('SELECT id FROM rooms WHERE nama_ruangan = ? LIMIT 1', [ruangan_nama]);
+      room_id = match?.id;
     }
-
-    if (!room_id) {
-      const [[defaultRoom]] = await conn.query('SELECT id FROM rooms LIMIT 1');
-      room_id = defaultRoom ? defaultRoom.id : 1;
-    }
+    if (!room_id) return res.status(400).json({ message: 'Ruangan tidak tersedia' });
 
     // Convert tanggal to YYYY-MM-DD if needed
     let dateStr = tanggal;
@@ -223,50 +221,39 @@ app.post('/reservations', async (req, res) => {
       dateStr = d.toISOString().split('T')[0];
     }
 
-    // Default jam
-    if (!jam_mulai) jam_mulai = '12:00:00';
-    if (jam_mulai.length === 5) jam_mulai += ':00';
-
-    if (!jam_selesai) {
-      const [h, m] = jam_mulai.split(':');
-      const endH = (parseInt(h, 10) + 2) % 24;
-      jam_selesai = `${String(endH).padStart(2, '0')}:${m}:00`;
-    } else if (jam_selesai.length === 5) {
-      jam_selesai += ':00';
-    }
-
-    // Parse jumlah_orang
-    let orangCount = 2;
-    if (typeof jumlah_orang === 'number') {
-      orangCount = jumlah_orang;
-    } else if (typeof jumlah_orang === 'string') {
-      const match = jumlah_orang.match(/\d+/);
-      if (match) orangCount = parseInt(match[0], 10);
-    }
+    const start = String(jam_mulai || '');
+    const startClock = start.length === 8 && start.endsWith(':00') ? start.slice(0, 5) : start;
+    if (!arrivalTimes.includes(startClock)) throw new Error('Waktu kedatangan di luar pilihan operasional');
+    const [hour, minute] = startClock.split(':').map(Number);
+    const startMinute = hour * 60 + minute;
+    jam_mulai = startClock;
+    jam_selesai = jam_selesai || clockTime(startMinute + bookingMinutes);
+    if (!/^([01]\d|2[0-3]):[0-5]\d(:00)?$/.test(jam_selesai)) throw new Error('Jam selesai tidak valid');
+    const orangCount = Number(jumlah_orang);
 
     await conn.beginTransaction();
 
-    const [[room]] = await conn.query('SELECT harga_per_jam FROM rooms WHERE id = ?', [room_id]);
-    const hargaPerJam = room ? room.harga_per_jam : 50000;
-
-    let computedTotal = total_harga;
-    if (!computedTotal) {
-      const durasi =
-        (new Date(`1970-01-01T${jam_selesai}`) - new Date(`1970-01-01T${jam_mulai}`)) / 3600000;
-      const validDurasi = durasi > 0 ? durasi : 2;
-      computedTotal = hargaPerJam * validDurasi;
+    const [[room]] = await conn.query('SELECT kapasitas, harga_per_jam FROM rooms WHERE id = ?', [room_id]);
+    if (!room) throw new Error('Ruangan tidak tersedia');
+    if (!Number.isInteger(orangCount) || orangCount < 1 || orangCount > room.kapasitas) {
+      throw new Error('Jumlah pelanggan harus sesuai kapasitas ruangan');
     }
-
+    const minutes = time => {
+      const [hours, mins] = time.split(':').map(Number);
+      return hours * 60 + mins;
+    };
+    const endMinute = minutes(jam_selesai) || 24 * 60;
+    const duration = endMinute - startMinute;
+    if (duration <= 0 || endMinute > closingMinute) throw new Error('Rentang waktu tidak valid');
+    let computedTotal = Math.round(Number(room.harga_per_jam) * duration / 60);
     const detail = [];
-    for (const it of items) {
-      if (it.menu_item_id) {
-        const [[m]] = await conn.query('SELECT harga FROM menu_items WHERE id = ?', [it.menu_item_id]);
-        if (m) {
-          const subtotal = m.harga * (it.jumlah || 1);
-          computedTotal += subtotal;
-          detail.push([it.menu_item_id, it.jumlah || 1, subtotal]);
-        }
-      }
+    for (const item of items) {
+      if (!Number.isInteger(item.jumlah) || item.jumlah <= 0) throw new Error('Jumlah menu tidak valid');
+      const [[menu]] = await conn.query('SELECT harga FROM menu_items WHERE id = ?', [item.menu_item_id]);
+      if (!menu) throw new Error('Menu tidak tersedia');
+      const subtotal = Number(menu.harga) * item.jumlah;
+      computedTotal += subtotal;
+      detail.push([item.menu_item_id, item.jumlah, subtotal]);
     }
 
     const [r] = await conn.query(

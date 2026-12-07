@@ -1,6 +1,7 @@
+import '../widgets/reservation_photo.dart';
+import '../widgets/restaurant_layout.dart';
 import 'package:flutter/material.dart';
 
-import '../data/reservasi_store.dart';
 import '../models/reservasi_data.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
@@ -25,95 +26,55 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
 
   Future<void> _fetchDbRiwayat() async {
     setState(() => _loading = true);
-    final userId = await ApiService.currentUserId();
-    final raw = await ApiService.fetchReservations(userId: userId);
-    final parsed = raw.map((j) => ReservasiData.fromJson(j)).toList();
 
-    if (!mounted) return;
-    setState(() {
-      _dbRiwayat = parsed;
-      _loading = false;
-    });
-  }
+    try {
+      final raw = await ApiService.fetchReservations();
 
-  List<ReservasiData> _mergedList(List<ReservasiData> localStore) {
-    final list = List<ReservasiData>.from(_dbRiwayat);
-    for (final loc in localStore) {
-      final exists = list.any((r) =>
-          r.namaLengkap == loc.namaLengkap &&
-          r.tanggalKedatangan == loc.tanggalKedatangan &&
-          r.waktu == loc.waktu);
-      if (!exists) {
-        list.insert(0, loc);
-      }
+      debugPrint('JUMLAH RIWAYAT: ${raw.length}');
+
+      final parsed = raw.map((j) => ReservasiData.fromJson(j)).toList();
+
+      if (!mounted) return;
+
+      setState(() {
+        _dbRiwayat = parsed;
+        _loading = false;
+      });
+    } catch (e) {
+      debugPrint('RIWAYAT ERROR: $e');
+
+      if (!mounted) return;
+
+      setState(() {
+        _loading = false;
+      });
     }
-    return list;
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: ListenableBuilder(
-            listenable: ReservasiStore.instance,
-            builder: (context, _) {
-              final allRiwayat = _mergedList(ReservasiStore.instance.riwayat);
-
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Aktivitas',
-                        style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.refresh, color: AppColors.primary),
-                        onPressed: _fetchDbRiwayat,
-                        tooltip: 'Segarkan',
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  const Divider(height: 1, color: AppColors.divider),
-                  const SizedBox(height: 12),
-                  if (_loading)
-                    const Expanded(
-                      child: Center(
-                        child: CircularProgressIndicator(color: AppColors.primary),
-                      ),
-                    )
-                  else if (allRiwayat.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 24),
-                      child: Text(
-                        'Belum ada riwayat reservasi yang tercatat.',
-                        style: TextStyle(fontSize: 16, color: Color(0xFF888888)),
-                      ),
-                    )
-                  else
-                    Expanded(
-                      child: RefreshIndicator(
-                        onRefresh: _fetchDbRiwayat,
-                        child: ListView.builder(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          itemCount: allRiwayat.length,
-                          itemBuilder: (_, i) => _RiwayatCard(data: allRiwayat[i]),
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
+    return RestaurantPage(onRefresh: _fetchDbRiwayat, children: [
+      RestaurantBanner(
+          title: 'Riwayat reservasi',
+          photo: 'outdoor.png',
+          action: OutlinedButton.icon(
+              onPressed: _fetchDbRiwayat,
+              style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Colors.white70)),
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('Segarkan'))),
+      const SizedBox(height: 18),
+      if (_loading)
+        const Center(child: CircularProgressIndicator())
+      else if (_dbRiwayat.isEmpty)
+        const RestaurantEmpty('Reservasi Anda akan muncul di sini.',
+            Icons.calendar_today_outlined)
+      else
+        CatalogWrap(minWidth: 360, children: [
+          for (final data in _dbRiwayat) _RiwayatCard(data: data)
+        ]),
+    ]);
   }
 }
 
@@ -123,12 +84,13 @@ class _RiwayatCard extends StatelessWidget {
   final ReservasiData data;
 
   Color get _statusColor {
-    if (data.status.contains('Berhasil') || data.status.contains('dikonfirmasi')) {
+    if (data.status.contains('Berhasil') ||
+        data.status.contains('dikonfirmasi')) {
       return AppColors.success;
     } else if (data.status.contains('Batal')) {
       return AppColors.cancel;
     } else if (data.status.contains('Selesai')) {
-      return const Color(0xFF3F51B5);
+      return AppColors.primary;
     }
     return AppColors.pending;
   }
@@ -136,27 +98,32 @@ class _RiwayatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      elevation: 3,
+      elevation: 0,
       color: Colors.white,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: Color(0xFFEADBCE), width: 0.8),
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: AppColors.divider, width: 0.8),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            ReservationPhoto(data.roomImage),
+            const SizedBox(height: 12),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
+                Flexible(
+                    child: Text(
                   data.ruangan,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.bold),
+                )),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: _statusColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(6),
@@ -202,12 +169,12 @@ class _InfoRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 16, color: const Color(0xFF8C8178)),
+        Icon(icon, size: 16, color: AppColors.textMuted),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(fontSize: 13, color: Color(0xFF333333)),
+            style: const TextStyle(fontSize: 13, color: AppColors.textDark),
           ),
         ),
       ],

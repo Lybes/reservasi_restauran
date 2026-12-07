@@ -1,3 +1,4 @@
+import 'reservation_photo.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -182,20 +183,9 @@ class CartCrudModal extends StatelessWidget {
                         child: Row(
                           children: [
                             // Foto thumbnail
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(6),
-                              child: Image.asset(
-                                menuItem.imagePath,
-                                width: 52,
-                                height: 52,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Container(
-                                  width: 52,
-                                  height: 52,
-                                  color: AppColors.fieldBg,
-                                  child: const Icon(Icons.fastfood, size: 24),
-                                ),
-                              ),
+                            SizedBox(
+                              width: 52,
+                              child: ReservationPhoto(menuItem.imagePath, radius: 6, aspectRatio: 1),
                             ),
                             const SizedBox(width: 12),
 
@@ -302,8 +292,7 @@ class CartCrudModal extends StatelessWidget {
                                 color: AppColors.cancel,
                                 size: 20,
                               ),
-                              onPressed: () =>
-                                  cart.removeItem(menuItem.name),
+                              onPressed: () => cart.removeItem(menuItem.id),
                               tooltip: 'Hapus item',
                             ),
                           ],
@@ -362,7 +351,7 @@ class CartCrudModal extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: PrimaryButton(
-                        label: 'Gunakan Pesanan',
+                        label: 'Selesai',
                         height: 48,
                         onPressed: () {
                           // Mengembalikan true menandakan pesanan dikonfirmasi

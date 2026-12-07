@@ -1,5 +1,5 @@
 class ReservasiData {
-  final int? id;
+  final String? id;
   final String namaLengkap;
   final String? email;
   final String tanggalKedatangan;
@@ -7,6 +7,7 @@ class ReservasiData {
   final String listMenu;
   final String jumlahOrang;
   final String ruangan;
+  final String? roomImage;
   final String status;
   final int totalHarga;
   final String? catatan;
@@ -21,6 +22,7 @@ class ReservasiData {
     required this.listMenu,
     required this.jumlahOrang,
     required this.ruangan,
+    this.roomImage,
     required this.status,
     this.totalHarga = 0,
     this.catatan,
@@ -32,10 +34,10 @@ class ReservasiData {
     String menuText = '';
     final rawItems = json['items'] as List<dynamic>? ?? [];
     if (rawItems.isNotEmpty) {
-      menuText = rawItems
-          .map((i) => '${i['nama']} (${i['jumlah']}x)')
-          .join(', ');
-    } else if (json['catatan'] != null && json['catatan'].toString().isNotEmpty) {
+      menuText =
+          rawItems.map((i) => '${i['nama']} (${i['jumlah']}x)').join(', ');
+    } else if (json['catatan'] != null &&
+        json['catatan'].toString().isNotEmpty) {
       menuText = json['catatan'].toString();
     } else {
       menuText = 'Tidak ada pesanan menu';
@@ -47,29 +49,33 @@ class ReservasiData {
       tanggalStr = tanggalStr.split('T')[0];
     }
 
-    final jamMulai = json['jam_mulai']?.toString().substring(0, 5) ?? '12:00';
-    final jamSelesai = json['jam_selesai']?.toString().substring(0, 5) ?? '14:00';
+    final jamMulai =
+        json['jam_mulai']?.toString().split(':').take(2).join(':') ?? '-';
+    final jamSelesai =
+        json['jam_selesai']?.toString().split(':').take(2).join(':') ?? '-';
 
     return ReservasiData(
-      id: json['id'] as int?,
-      namaLengkap: (json['customer_name'] ?? json['user_nama'] ?? 'Pelanggan').toString(),
+      id: json['id']?.toString(),
+      namaLengkap: (json['customer_name'] ?? json['user_nama'] ?? 'Pelanggan')
+          .toString(),
       email: json['user_email']?.toString(),
       tanggalKedatangan: tanggalStr,
       waktu: '$jamMulai - $jamSelesai',
       listMenu: menuText,
-      jumlahOrang: '${json['jumlah_orang'] ?? 2} orang',
-      ruangan: (json['nama_ruangan'] ?? 'Indoor').toString(),
+      jumlahOrang: '${json['jumlah_orang'] ?? '-'} pelanggan',
+      roomImage: json['room_gambar']?.toString(),
+      ruangan: (json['nama_ruangan'] ?? 'Ruangan tidak tersedia').toString(),
       status: (json['status'] ?? 'Menunggu Konfirmasi').toString(),
       totalHarga: (json['total_harga'] is num)
           ? (json['total_harga'] as num).toInt()
-          : int.tryParse(json['total_harga']?.toString() ?? '0') ?? 0,
+          : num.tryParse(json['total_harga']?.toString() ?? '')?.round() ?? 0,
       catatan: json['catatan']?.toString(),
       items: rawItems,
     );
   }
 
-  ReservasiData copyWith({
-    int? id,
+ ReservasiData copyWith({
+    String? id,
     String? namaLengkap,
     String? email,
     String? tanggalKedatangan,
@@ -91,6 +97,7 @@ class ReservasiData {
       listMenu: listMenu ?? this.listMenu,
       jumlahOrang: jumlahOrang ?? this.jumlahOrang,
       ruangan: ruangan ?? this.ruangan,
+      roomImage: roomImage,
       status: status ?? this.status,
       totalHarga: totalHarga ?? this.totalHarga,
       catatan: catatan ?? this.catatan,

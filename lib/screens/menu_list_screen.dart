@@ -1,17 +1,20 @@
+import '../widgets/restaurant_layout.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../data/cart_store.dart';
-import '../data/menu_data.dart';
+import '../models/menu_item.dart';
+import '../widgets/catalog_list.dart';
+import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/cart_crud_modal.dart';
 import '../widgets/menu_item_tile.dart';
-import '../widgets/primary_button.dart';
 
-/// Padanan MenuListFragment pelanggan dengan data statis Makanan & Minuman.
+/// Padanan MenuListFragment pelanggan dengan katalog Makanan & Minuman.
 /// Dilengkapi fitur Tambah (+) & Kurang (-) pemesanan, serta Modal Keranjang CRUD.
 class MenuListScreen extends StatefulWidget {
-  const MenuListScreen({super.key});
+  const MenuListScreen({super.key, this.initialTab = 0});
+  final int initialTab;
 
   @override
   State<MenuListScreen> createState() => _MenuListScreenState();
@@ -26,7 +29,8 @@ class _MenuListScreenState extends State<MenuListScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController =
+        TabController(length: 2, initialIndex: widget.initialTab, vsync: this);
   }
 
   @override
@@ -40,10 +44,6 @@ class _MenuListScreenState extends State<MenuListScreen>
     if (confirmed == true && mounted) {
       Navigator.pop(context, CartStore.instance.toSummaryString());
     }
-  }
-
-  void _selesaiDanGunakan() {
-    Navigator.pop(context, CartStore.instance.toSummaryString());
   }
 
   @override
@@ -68,42 +68,14 @@ class _MenuListScreenState extends State<MenuListScreen>
               ),
             ),
             actions: [
-              // Icon Keranjang dengan badge counter (Membuka Modal CRUD)
-              Stack(
-                alignment: Alignment.center,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.shopping_cart_outlined,
-                        color: AppColors.textDark),
-                    tooltip: 'Lihat Keranjang',
-                    onPressed: _bukaModalKeranjang,
-                  ),
-                  if (cart.isNotEmpty)
-                    Positioned(
-                      top: 8,
-                      right: 8,
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: const BoxDecoration(
-                          color: AppColors.cancel,
-                          shape: BoxShape.circle,
-                        ),
-                        constraints: const BoxConstraints(
-                          minWidth: 16,
-                          minHeight: 16,
-                        ),
-                        child: Text(
-                          '${cart.totalCount}',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+              IconButton(
+                tooltip: 'Lihat keranjang',
+                onPressed: _bukaModalKeranjang,
+                icon: Badge.count(
+                    count: cart.totalCount,
+                    isLabelVisible: cart.isNotEmpty,
+                    backgroundColor: AppColors.primary,
+                    child: const Icon(Icons.shopping_cart_outlined)),
               ),
               const SizedBox(width: 8),
             ],
@@ -114,121 +86,34 @@ class _MenuListScreenState extends State<MenuListScreen>
               indicatorColor: AppColors.button,
               indicatorWeight: 3,
               labelStyle: const TextStyle(fontWeight: FontWeight.bold),
-              tabs: [
-                Tab(text: 'Makanan (${foodMenu.length})'),
-                Tab(text: 'Minuman (${drinksMenu.length})'),
-              ],
+              tabs: const [Tab(text: 'Makanan'), Tab(text: 'Minuman')],
             ),
           ),
-          body: TabBarView(
-            controller: _tabController,
-            children: [
-              // Tab Makanan Statis
-              ListView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
-                itemCount: foodMenu.length,
-                itemBuilder: (_, i) {
-                  final item = foodMenu[i];
-                  final qty = cart.getQuantity(item.name);
-
-                  return MenuItemTile(
-                    item: item,
-                    quantity: qty,
-                    onAdd: () => cart.addItem(item),
-                    onRemove: () => cart.decreaseItem(item),
-                  );
-                },
-              ),
-
-              // Tab Minuman Statis
-              ListView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
-                itemCount: drinksMenu.length,
-                itemBuilder: (_, i) {
-                  final item = drinksMenu[i];
-                  final qty = cart.getQuantity(item.name);
-
-                  return MenuItemTile(
-                    item: item,
-                    quantity: qty,
-                    onAdd: () => cart.addItem(item),
-                    onRemove: () => cart.decreaseItem(item),
-                  );
-                },
-              ),
-            ],
-          ),
-
-          // Bottom Bar Keranjang Pesanan (Sticky di bawah)
-          bottomSheet: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 10,
-                  offset: const Offset(0, -3),
-                ),
-              ],
-            ),
-            child: SafeArea(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: InkWell(
-                      onTap: _bukaModalKeranjang,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                '${cart.totalCount} Menu Dipilih',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                  color: AppColors.textDark,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              const Icon(
-                                Icons.keyboard_arrow_up,
-                                size: 18,
-                                color: AppColors.button,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            cart.isEmpty
-                                ? 'Pilih menu makanan/minuman'
-                                : _currency.format(cart.totalPrice),
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: cart.isEmpty
-                                  ? FontWeight.normal
-                                  : FontWeight.bold,
-                              color: cart.isEmpty
-                                  ? AppColors.textMuted
-                                  : AppColors.button,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  PrimaryButton(
-                    label: 'Gunakan Pesanan',
-                    width: 160,
-                    height: 45,
-                    onPressed: _selesaiDanGunakan,
-                  ),
-                ],
-              ),
-            ),
-          ),
+          body: TabBarView(controller: _tabController, children: [
+            for (final category in ['makanan', 'minuman'])
+              CatalogList(
+                  key: ValueKey(category),
+                  load: () => ApiService.fetchMenu(
+                      kategori: category, reportError: true),
+                  empty: 'Belum ada $category.',
+                  builder: (rows) => RestaurantPage(children: [
+                        CatalogWrap(
+                            children: rows.map((row) {
+                          final item = MenuItem(
+                              row['id'] as int,
+                              row['nama'].toString(),
+                              _currency
+                                  .format(num.parse(row['harga'].toString())),
+                              'assets/images/${row['gambar'] ?? ''}');
+                          return MenuItemTile(
+                              item: item,
+                              isDrink: category == 'minuman',
+                              quantity: cart.getQuantity(item.id),
+                              onAdd: () => cart.addItem(item),
+                              onRemove: () => cart.decreaseItem(item));
+                        }).toList()),
+                      ])),
+          ]),
         );
       },
     );

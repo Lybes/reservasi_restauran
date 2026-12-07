@@ -1,10 +1,10 @@
+import '../../widgets/restaurant_layout.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../services/api_service.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/ui.dart';
-import '../../widgets/primary_button.dart';
 
 /// Padanan daftar ruangan pelanggan yang disesuaikan untuk Admin.
 /// Menggunakan model UI RoomCard yang identik dengan Beranda pelanggan.
@@ -16,8 +16,10 @@ class AdminRuanganScreen extends StatefulWidget {
 }
 
 class _AdminRuanganScreenState extends State<AdminRuanganScreen> {
-  final _currency = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp', decimalDigits: 0);
+  final _currency =
+      NumberFormat.currency(locale: 'id_ID', symbol: 'Rp', decimalDigits: 0);
 
+  String _searchQuery = "";
   bool _loading = true;
   List<Map<String, dynamic>> _rooms = [];
 
@@ -45,10 +47,14 @@ class _AdminRuanganScreenState extends State<AdminRuanganScreen> {
 
   Future<void> _showAddEditDialog({Map<String, dynamic>? room}) async {
     final isEditing = room != null;
-    final nameCtrl = TextEditingController(text: room?['nama_ruangan']?.toString() ?? '');
-    final capCtrl = TextEditingController(text: room?['kapasitas']?.toString() ?? '10');
-    final priceCtrl = TextEditingController(text: room?['harga_per_jam']?.toString() ?? '50000');
-    final descCtrl = TextEditingController(text: room?['deskripsi']?.toString() ?? '');
+    final nameCtrl =
+        TextEditingController(text: room?['nama_ruangan']?.toString() ?? '');
+    final capCtrl =
+        TextEditingController(text: room?['kapasitas']?.toString() ?? '');
+    final priceCtrl =
+        TextEditingController(text: room?['harga_per_jam']?.toString() ?? '');
+    final descCtrl =
+        TextEditingController(text: room?['deskripsi']?.toString() ?? '');
     String selectedImage = room?['gambar']?.toString() ?? 'indoor.png';
     if (!_roomImages.contains(selectedImage)) {
       selectedImage = 'indoor.png';
@@ -60,17 +66,21 @@ class _AdminRuanganScreenState extends State<AdminRuanganScreen> {
         builder: (dialogCtx, setDialogState) {
           return AlertDialog(
             backgroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             title: Text(
               isEditing ? 'Edit Ruangan Restoran' : 'Tambah Ruangan Restoran',
-              style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.textDark),
+              style: const TextStyle(
+                  fontWeight: FontWeight.bold, color: AppColors.textDark),
             ),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Nama Ruangan*', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const Text('Nama Ruangan*',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                   const SizedBox(height: 4),
                   TextField(
                     controller: nameCtrl,
@@ -94,14 +104,16 @@ class _AdminRuanganScreenState extends State<AdminRuanganScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('Kapasitas*', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                            const Text('Kapasitas*',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 13)),
                             const SizedBox(height: 4),
                             TextField(
                               controller: capCtrl,
                               keyboardType: TextInputType.number,
                               style: const TextStyle(color: AppColors.textDark),
                               decoration: InputDecoration(
-                                hintText: 'Orang',
+                                hintText: 'Pelanggan',
                                 filled: true,
                                 fillColor: AppColors.fieldBg,
                                 isDense: true,
@@ -120,7 +132,9 @@ class _AdminRuanganScreenState extends State<AdminRuanganScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('Harga/Jam (Rp)*', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                            const Text('Harga/Jam (Rp)*',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 13)),
                             const SizedBox(height: 4),
                             TextField(
                               controller: priceCtrl,
@@ -144,7 +158,9 @@ class _AdminRuanganScreenState extends State<AdminRuanganScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  const Text('Foto Ruangan', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const Text('Foto Ruangan',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                   const SizedBox(height: 4),
                   DropdownButtonFormField<String>(
                     initialValue: selectedImage,
@@ -165,11 +181,15 @@ class _AdminRuanganScreenState extends State<AdminRuanganScreen> {
                       );
                     }).toList(),
                     onChanged: (val) {
-                      if (val != null) setDialogState(() => selectedImage = val);
+                      if (val != null) {
+                        setDialogState(() => selectedImage = val);
+                      }
                     },
                   ),
                   const SizedBox(height: 12),
-                  const Text('Deskripsi Ruangan', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const Text('Deskripsi Ruangan',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                   const SizedBox(height: 4),
                   TextField(
                     controller: descCtrl,
@@ -193,14 +213,21 @@ class _AdminRuanganScreenState extends State<AdminRuanganScreen> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Batal', style: TextStyle(color: AppColors.textMuted)),
+                child: const Text('Batal',
+                    style: TextStyle(color: AppColors.textMuted)),
               ),
               FilledButton(
                 onPressed: () {
                   final name = nameCtrl.text.trim();
-                  final cap = int.tryParse(capCtrl.text.trim()) ?? 10;
-                  final price = int.tryParse(priceCtrl.text.trim()) ?? 50000;
+                  final cap = int.tryParse(capCtrl.text.trim());
+                  final price = int.tryParse(priceCtrl.text.trim());
                   final desc = descCtrl.text.trim();
+
+                  if (cap == null || cap <= 0 || price == null || price < 0) {
+                    showMessage(dialogCtx,
+                        'Masukkan kapasitas dan tarif ruangan yang valid.');
+                    return;
+                  }
 
                   if (name.isEmpty) {
                     showMessage(dialogCtx, 'Nama ruangan wajib diisi');
@@ -217,7 +244,8 @@ class _AdminRuanganScreenState extends State<AdminRuanganScreen> {
                 },
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.button,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(6)),
                 ),
                 child: Text(isEditing ? 'Simpan' : 'Tambah'),
               ),
@@ -257,7 +285,11 @@ class _AdminRuanganScreenState extends State<AdminRuanganScreen> {
 
     if (!mounted) return;
     if (ok) {
-      showMessage(context, isEditing ? 'Ruangan berhasil diperbarui' : 'Ruangan berhasil ditambahkan');
+      showMessage(
+          context,
+          isEditing
+              ? 'Ruangan berhasil diperbarui'
+              : 'Ruangan berhasil ditambahkan');
       _loadRooms();
     } else {
       showMessage(context, 'Gagal menyimpan data ruangan');
@@ -271,7 +303,8 @@ class _AdminRuanganScreenState extends State<AdminRuanganScreen> {
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         title: const Text('Hapus Ruangan'),
-        content: Text('Yakin ingin menghapus ruangan "${room['nama_ruangan']}"?'),
+        content:
+            Text('Yakin ingin menghapus ruangan "${room['nama_ruangan']}"?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -300,163 +333,52 @@ class _AdminRuanganScreenState extends State<AdminRuanganScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.pageBg,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Header model BerandaScreen pelanggan
-            Container(
-              padding: const EdgeInsets.all(16),
-              color: AppColors.pageBg,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Kelola Ruangan & Meja',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textDark,
-                        ),
-                      ),
-                      Text(
-                        'Kapasitas & tarif sewa meja reservasi',
-                        style: TextStyle(fontSize: 13, color: AppColors.textMuted),
-                      ),
-                    ],
-                  ),
-                  PrimaryButton(
-                    label: '+ Ruangan',
-                    height: 38,
-                    onPressed: () => _showAddEditDialog(),
-                  ),
-                ],
-              ),
-            ),
-
-            const Divider(height: 1, color: AppColors.divider),
-
-            // List Ruangan (Model RoomCard Pelanggan)
-            Expanded(
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
-                  : _rooms.isEmpty
-                      ? const Center(
-                          child: Text(
-                            'Belum ada data ruangan',
-                            style: TextStyle(color: AppColors.textMuted),
-                          ),
-                        )
-                      : RefreshIndicator(
-                          color: AppColors.primary,
-                          onRefresh: _loadRooms,
-                          child: ListView.builder(
-                            padding: const EdgeInsets.all(16),
-                            itemCount: _rooms.length,
-                            itemBuilder: (context, index) {
-                              final r = _rooms[index];
-                              return _buildRoomCardModel(r);
-                            },
-                          ),
-                        ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Model kartu yang identik dengan RoomCard di widgets/room_card.dart pelanggan
-  Widget _buildRoomCardModel(Map<String, dynamic> r) {
-    final nama = (r['nama_ruangan'] ?? 'Ruangan').toString();
-    final cap = r['kapasitas'] ?? 10;
-    final harga = int.tryParse(r['harga_per_jam']?.toString() ?? '0') ?? 0;
-    final desc = r['deskripsi']?.toString() ?? '';
-    final gambar = r['gambar']?.toString() ?? 'indoor.png';
-
-    return Card(
-      elevation: 2,
-      color: Colors.white,
-      margin: const EdgeInsets.only(bottom: 16),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: [
-            // Foto ruangan (sama persis dengan RoomCard)
-            Image.asset(
-              'assets/images/$gambar',
-              height: 180,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              cacheWidth: 900,
-              errorBuilder: (_, __, ___) => Container(
-                height: 180,
-                color: AppColors.fieldBg,
-                child: const Center(
-                  child: Icon(Icons.meeting_room, size: 50, color: Colors.white70),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Nama Ruangan (sama persis dengan RoomCard)
-            Text(
-              nama,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textDark,
-              ),
-            ),
-            const SizedBox(height: 4),
-
-            // Kapasitas & Harga
-            Text(
-              'Kapasitas: $cap orang • ${_currency.format(harga)} / jam',
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: AppColors.button,
-              ),
-            ),
-            const SizedBox(height: 6),
-
-            // Deskripsi (sama persis dengan RoomCard)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text(
-                desc,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 14, color: AppColors.textDark),
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Tombol Aksi Admin
-            Row(
-              children: [
-                Expanded(
-                  child: PrimaryButton(
-                    label: 'Edit Ruangan',
-                    onPressed: () => _showAddEditDialog(room: r),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                TextButton(
-                  onPressed: () => _deleteRoom(r),
-                  style: TextButton.styleFrom(foregroundColor: AppColors.cancel),
-                  child: const Text('Hapus'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
+    final rows = _rooms
+        .where((row) => row['nama_ruangan']
+            .toString()
+            .toLowerCase()
+            .contains(_searchQuery.toLowerCase()))
+        .toList();
+    return RestaurantPage(onRefresh: _loadRooms, children: [
+      RestaurantBanner(
+          title: 'Kelola ruangan',
+          photo: 'outdoor.png',
+          action: FilledButton.tonalIcon(
+              onPressed: () => _showAddEditDialog(),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Tambah ruangan'))),
+      const SizedBox(height: 20),
+      CatalogSearch(
+          hint: 'Cari nama ruangan',
+          onChanged: (value) => setState(() => _searchQuery = value)),
+      const SizedBox(height: 12),
+      if (_loading)
+        const Center(child: CircularProgressIndicator())
+      else if (rows.isEmpty)
+        const RestaurantEmpty('Tidak ada ruangan yang dapat ditampilkan.',
+            Icons.table_restaurant_outlined)
+      else
+        CatalogWrap(children: [
+          for (final row in rows)
+            DiningCard(
+                image: 'assets/images/${row['gambar'] ?? ''}',
+                title: row['nama_ruangan'].toString(),
+                detail:
+                    '${row['kapasitas']} pelanggan  /  ${_currency.format(num.parse(row['harga_per_jam'].toString()))} per jam',
+                description: row['deskripsi']?.toString() ?? '',
+                action: Row(children: [
+                  OutlinedButton.icon(
+                      onPressed: () => _showAddEditDialog(room: row),
+                      icon: const Icon(Icons.edit_outlined, size: 16),
+                      label: const Text('Edit')),
+                  const Spacer(),
+                  IconButton(
+                      tooltip: 'Hapus ruangan',
+                      onPressed: () => _deleteRoom(row),
+                      icon: const Icon(Icons.delete_outline,
+                          color: AppColors.cancel)),
+                ])),
+        ]),
+    ]);
   }
 }

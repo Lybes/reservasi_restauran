@@ -1,11 +1,11 @@
+import '../../widgets/reservation_photo.dart';
+import '../../widgets/restaurant_layout.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../../models/room.dart';
 import '../../services/api_service.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/ui.dart';
-import '../../widgets/primary_button.dart';
 
 /// Padanan BerandaScreen pelanggan yang disesuaikan untuk Admin.
 /// Menggunakan model UI, tata letak, dan komponen yang sama persis dengan Beranda pelanggan.
@@ -26,41 +26,13 @@ class AdminDashboardScreen extends StatefulWidget {
 }
 
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
-  final _currency = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp', decimalDigits: 0);
+  final _currency =
+      NumberFormat.currency(locale: 'id_ID', symbol: 'Rp', decimalDigits: 0);
 
   bool _loading = true;
   String _adminName = 'Admin';
-  Map<String, dynamic> _stats = {
-    'total_reservations': 0,
-    'pending_reservations': 0,
-    'confirmed_reservations': 0,
-    'completed_reservations': 0,
-    'total_rooms': 3,
-    'total_menu': 20,
-    'total_revenue': 0,
-  };
+  Map<String, dynamic> _stats = {};
   List<Map<String, dynamic>> _recentPending = [];
-
-  static const _rooms = <Room>[
-    Room(
-      name: 'Indoor',
-      description:
-          'Ruangan indoor utama dengan suasana hangat dan pencahayaan lembut. Cocok untuk makan bersama keluarga atau teman.',
-      imagePath: 'assets/images/indoor.png',
-    ),
-    Room(
-      name: 'Outdoor',
-      description:
-          'Area makan terbuka dengan pemandangan luar dan udara segar. Cocok untuk suasana santai atau romantis.',
-      imagePath: 'assets/images/outdoor.png',
-    ),
-    Room(
-      name: 'VVIP',
-      description:
-          'Ruangan eksklusif dengan pencahayaan mewah dan interior premium. Ideal untuk acara khusus atau tamu VIP.',
-      imagePath: 'assets/images/vvip.png',
-    ),
-  ];
 
   @override
   void initState() {
@@ -72,7 +44,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     setState(() => _loading = true);
     final name = await ApiService.currentUserNama();
     final stats = await ApiService.fetchAdminStats();
-    final pendingRes = await ApiService.fetchReservations(status: 'Menunggu Konfirmasi');
+    final pendingRes =
+        await ApiService.fetchReservations(status: 'Menunggu Konfirmasi');
 
     if (!mounted) return;
     setState(() {
@@ -83,7 +56,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     });
   }
 
-  Future<void> _updateStatus(int id, String status) async {
+  Future<void> _updateStatus(String id, String status) async {
     final success = await ApiService.updateReservationStatus(id, status);
     if (!mounted) return;
     if (success) {
@@ -102,214 +75,83 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       );
     }
 
-    final totalRev = int.tryParse(_stats['total_revenue']?.toString() ?? '0') ?? 0;
+    final totalRev =
+        num.tryParse(_stats['total_revenue']?.toString() ?? '0') ?? 0;
 
-    return RefreshIndicator(
-      color: AppColors.primary,
-      onRefresh: _loadData,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Salam pembuka (sama persis dengan model BerandaScreen pelanggan)
-            Text(
-              'Hai, $_adminName (Admin) 👋',
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textDark,
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Banner Restoran (sama dengan BerandaScreen pelanggan)
-            Image.asset(
-              'assets/images/restaurant.png',
-              height: 190,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              cacheWidth: 1000,
-            ),
-            const SizedBox(height: 16),
-
-            const Text(
-              'Panel Pengelolaan Reservasi Restoran',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Pantau reservasi masuk, kelola daftar menu makanan & minuman, serta status meja restoran secara real-time.',
-              style: TextStyle(fontSize: 14, color: AppColors.textMuted),
-            ),
-
-            const SizedBox(height: 20),
-
-            // Ringkasan Statistik Reservasi (Model Card Pelanggan)
-            const Text(
-              'Ringkasan Aktivitas',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-
-            Row(
-              children: [
-                Expanded(
-                  child: _StatCard(
-                    title: 'Total Reservasi',
-                    count: '${_stats['total_reservations'] ?? 0}',
-                    icon: Icons.calendar_month,
-                    color: AppColors.button,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _StatCard(
-                    title: 'Perlu Konfirmasi',
-                    count: '${_stats['pending_reservations'] ?? 0}',
-                    icon: Icons.hourglass_top,
-                    color: AppColors.pending,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _StatCard(
-                    title: 'Dikonfirmasi',
-                    count: '${_stats['confirmed_reservations'] ?? 0}',
-                    icon: Icons.check_circle_outline,
-                    color: AppColors.success,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _StatCard(
-                    title: 'Estimasi Masuk',
-                    count: _currency.format(totalRev),
-                    icon: Icons.monetization_on_outlined,
-                    color: AppColors.textDark,
-                    isSmallText: true,
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 24),
-
-            // Bagian Reservasi Menunggu Konfirmasi (Model _RiwayatCard Pelanggan)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Perlu Ditindaklanjuti',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                TextButton(
-                  onPressed: widget.onGoToReservasi,
-                  child: const Text(
-                    'Lihat Semua',
-                    style: TextStyle(color: AppColors.button, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-
-            if (_recentPending.isEmpty)
-              Card(
-                elevation: 2,
-                color: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                child: const Padding(
-                  padding: EdgeInsets.all(20),
-                  child: Center(
-                    child: Column(
-                      children: [
-                        Icon(Icons.check_circle, color: AppColors.success, size: 36),
-                        SizedBox(height: 8),
-                        Text(
-                          'Semua reservasi telah diproses!',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                        ),
-                        SizedBox(height: 4),
-                        Text(
-                          'Tidak ada reservasi menunggu konfirmasi saat ini.',
-                          style: TextStyle(fontSize: 13, color: AppColors.textMuted),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              )
-            else
-              for (final resv in _recentPending)
-                _AdminPendingCard(
-                  data: resv,
-                  onApprove: () => _updateStatus(resv['id'] as int, 'Berhasil'),
-                  onReject: () => _updateStatus(resv['id'] as int, 'Dibatalkan'),
-                ),
-
-            const SizedBox(height: 24),
-
-            // Ruangan yang Tersedia (Model RoomCard Pelanggan)
-            const Text(
-              'Ruangan & Meja Restoran',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            for (final room in _rooms)
-              Card(
-                elevation: 2,
-                color: Colors.white,
-                margin: const EdgeInsets.only(top: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    children: [
-                      Image.asset(
-                        room.imagePath,
-                        height: 180,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                        cacheWidth: 900,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        room.name,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textDark,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          room.description,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 14, color: AppColors.textDark),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      PrimaryButton(
-                        label: 'Kelola Ruangan',
-                        onPressed: widget.onGoToRuangan,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-            const SizedBox(height: 24),
-          ],
-        ),
-      ),
-    );
+    return RestaurantPage(onRefresh: _loadData, children: [
+      RestaurantBanner(
+          title: 'Beranda restoran',
+          caption: 'Selamat datang, $_adminName',
+          photo: 'indoor.png'),
+      const SizedBox(height: 24),
+      const Text('Ringkasan reservasi', style: editorialTitle),
+      const SizedBox(height: 14),
+      LayoutBuilder(builder: (_, bounds) {
+        final width = (bounds.maxWidth - (bounds.maxWidth >= 750 ? 36 : 12)) /
+            (bounds.maxWidth >= 750 ? 4 : 2);
+        return Wrap(spacing: 12, runSpacing: 12, children: [
+          for (final metric in [
+            _StatCard(
+                title: 'Total reservasi',
+                count: "${_stats['total_reservations'] ?? '-'}",
+                icon: Icons.event_note_outlined,
+                color: AppColors.primary),
+            _StatCard(
+                title: 'Menunggu',
+                count: "${_stats['pending_reservations'] ?? '-'}",
+                icon: Icons.schedule,
+                color: AppColors.pending),
+            _StatCard(
+                title: 'Dikonfirmasi',
+                count: "${_stats['confirmed_reservations'] ?? '-'}",
+                icon: Icons.check_circle_outline,
+                color: AppColors.success),
+            _StatCard(
+                title: 'Estimasi masuk',
+                count: _stats.containsKey('total_revenue')
+                    ? _currency.format(totalRev)
+                    : '-',
+                icon: Icons.payments_outlined,
+                color: AppColors.primary,
+                isSmallText: true),
+          ])
+            SizedBox(width: width, child: metric),
+        ]);
+      }),
+      const SizedBox(height: 24),
+      Row(children: [
+        Expanded(
+            child: Text('Perlu konfirmasi',
+                style: editorialTitle.copyWith(fontSize: 25))),
+        TextButton(
+            onPressed: widget.onGoToReservasi, child: const Text('Lihat semua'))
+      ]),
+      const SizedBox(height: 10),
+      if (_recentPending.isEmpty)
+        const RestaurantEmpty('Belum ada reservasi yang menunggu konfirmasi.',
+            Icons.event_available_outlined)
+      else
+        CatalogWrap(minWidth: 360, children: [
+          for (final resv in _recentPending)
+            _AdminPendingCard(
+                data: resv,
+                onApprove: () =>
+                    _updateStatus(resv['id'].toString(), 'Berhasil'),
+                onReject: () =>
+                    _updateStatus(resv['id'].toString(), 'Dibatalkan'))
+        ]),
+      const SizedBox(height: 20),
+      Wrap(spacing: 12, runSpacing: 8, children: [
+        OutlinedButton.icon(
+            onPressed: widget.onGoToMenu,
+            icon: const Icon(Icons.restaurant_menu),
+            label: const Text('Kelola menu')),
+        OutlinedButton.icon(
+            onPressed: widget.onGoToRuangan,
+            icon: const Icon(Icons.table_restaurant_outlined),
+            label: const Text('Kelola ruangan')),
+      ]),
+    ]);
   }
 }
 
@@ -331,9 +173,11 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      elevation: 2,
+      elevation: 0,
       color: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: AppColors.divider)),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -342,10 +186,12 @@ class _StatCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
+                Flexible(
+                    child: Text(
                   title,
-                  style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
-                ),
+                  style:
+                      const TextStyle(fontSize: 13, color: AppColors.textMuted),
+                )),
                 Icon(icon, color: color, size: 20),
               ],
             ),
@@ -379,24 +225,30 @@ class _AdminPendingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final room = (data['nama_ruangan'] ?? 'Indoor').toString();
-    final name = (data['customer_name'] ?? data['user_nama'] ?? 'Pelanggan').toString();
+    final room = (data['nama_ruangan'] ?? 'Ruangan tidak tersedia').toString();
+    final name =
+        (data['customer_name'] ?? data['user_nama'] ?? 'Pelanggan').toString();
     String tanggal = (data['tanggal'] ?? '').toString();
     if (tanggal.contains('T')) tanggal = tanggal.split('T')[0];
-    final jamMulai = (data['jam_mulai'] ?? '12:00').toString().substring(0, 5);
-    final orang = '${data['jumlah_orang'] ?? 2} orang';
+    final jamMulai =
+        data['jam_mulai']?.toString().split(':').take(2).join(':') ?? '-';
+    final orang = '${data['jumlah_orang'] ?? '-'} pelanggan';
     final status = (data['status'] ?? 'Menunggu Konfirmasi').toString();
 
     return Card(
-      elevation: 4,
+      elevation: 0,
       color: Colors.white,
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: AppColors.divider)),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            ReservationPhoto(data['room_gambar']?.toString()),
+            const SizedBox(height: 12),
             Text(
               room,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
@@ -410,14 +262,13 @@ class _AdminPendingCard extends StatelessWidget {
             const SizedBox(height: 4),
             Row(
               children: [
-                const Text('Status: ', style: TextStyle(fontWeight: FontWeight.bold)),
-                Text(
-                  status,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.pending,
-                  ),
-                ),
+                const Text('Status: ',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                Flexible(
+                    child: Text(status,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.pending))),
               ],
             ),
             const SizedBox(height: 12),
@@ -429,7 +280,8 @@ class _AdminPendingCard extends StatelessWidget {
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.cancel,
                       side: const BorderSide(color: AppColors.cancel),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6)),
                     ),
                     child: const Text('Tolak'),
                   ),
@@ -441,7 +293,8 @@ class _AdminPendingCard extends StatelessWidget {
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.success,
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6)),
                     ),
                     child: const Text('Terima'),
                   ),

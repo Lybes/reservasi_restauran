@@ -1,9 +1,12 @@
+import '../widgets/reservation_photo.dart';
+import '../widgets/restaurant_layout.dart';
+import '../theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../data/cart_store.dart';
-import '../data/reservasi_store.dart';
-import '../models/reservasi_data.dart';
+import '../widgets/catalog_list.dart';
+
 import '../services/api_service.dart';
 import '../utils/ui.dart';
 import '../widgets/cart_crud_modal.dart';
@@ -12,46 +15,44 @@ import 'menu_list_screen.dart';
 
 /// Padanan ReservasiFragment + fragment_reservasi.xml.
 class ReservasiScreen extends StatefulWidget {
-  const ReservasiScreen({super.key});
+  const ReservasiScreen({super.key, required this.selectedRoom});
+  final ValueNotifier<int?> selectedRoom;
 
   @override
   State<ReservasiScreen> createState() => _ReservasiScreenState();
 }
 
 class _ReservasiScreenState extends State<ReservasiScreen> {
-  static const _accent = Color(0xFF9A4A32);
-  static const _ink = Color(0xFF2B2420);
-  static const _muted = Color(0xFF8C8178);
-  static const _line = Color(0xFFE9E1D8);
-  static const _canvas = Color(0xFFF7F1E8);
-  static const _field = Color(0xFFFBF9F6);
-  static const _selected = Color(0xFFF4E8E3);
+  static const _accent = AppColors.primary;
+  static const _ink = AppColors.textDark;
+  static const _muted = AppColors.textMuted;
+  static const _line = AppColors.divider;
+  static const _canvas = AppColors.pageBg;
+  static const _field = AppColors.pageBg;
+  static const _selected = AppColors.fieldBg;
 
-  static const _opsiJumlahOrang = [
-    '1 orang',
-    '2-4 orang',
-    '5-10 orang',
-    '10+ orang'
-  ];
-  static const _opsiRuangan = ['VVIP', 'Indoor', 'Outdoor'];
+  int? _guests;
+  String? _arrival;
+  late var _arrivalTimes = ApiService.fetchArrivalTimes();
+
+  void _roomChanged() => setState(() => _guests = null);
+  bool _submitting = false;
 
   final _dateFormat = DateFormat('EEEE, d MMMM yyyy', 'id_ID');
   final _currency =
       NumberFormat.currency(locale: 'id_ID', symbol: 'Rp', decimalDigits: 0);
 
   final _tanggalCtrl = TextEditingController();
-  final _waktuCtrl = TextEditingController();
   final _namaCtrl = TextEditingController();
   final _menuCtrl = TextEditingController();
 
   late DateTime _selectedDate;
-  String? _jumlahOrang;
-  String? _ruangan;
 
   @override
   void initState() {
     super.initState();
     _resetForm(notify: false);
+    widget.selectedRoom.addListener(_roomChanged);
     _prefillName();
   }
 
@@ -65,7 +66,7 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
   @override
   void dispose() {
     _tanggalCtrl.dispose();
-    _waktuCtrl.dispose();
+    widget.selectedRoom.removeListener(_roomChanged);
     _namaCtrl.dispose();
     _menuCtrl.dispose();
     super.dispose();
@@ -75,10 +76,10 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
     void apply() {
       _selectedDate = DateTime.now();
       _tanggalCtrl.text = _dateFormat.format(_selectedDate);
-      _waktuCtrl.clear();
+      _arrival = null;
       _menuCtrl.clear();
-      _jumlahOrang = null;
-      _ruangan = null;
+      _guests = null;
+      if (notify) widget.selectedRoom.value = null;
       CartStore.instance.clear();
     }
 
@@ -105,7 +106,7 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
     }
   }
 
-  /// Buka halaman pemilihan Menu List statis
+  /// Buka halaman pemilihan menu
   Future<void> _pilihMenu() async {
     final result = await Navigator.of(context).push<String>(
       MaterialPageRoute(builder: (_) => const MenuListScreen()),
@@ -132,16 +133,19 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
     }
   }
 
-  void _pesan() {
+  Future<void> _pesan() async {
+    if (_submitting) return;
+    final roomId = widget.selectedRoom.value;
     final nama = _namaCtrl.text.trim();
     final tanggal = _tanggalCtrl.text.trim();
-    final waktu = _waktuCtrl.text.trim();
+    final waktu = _arrival;
 
-    if (_jumlahOrang == null || _ruangan == null) {
-      showMessage(context, 'Harap pilih jumlah orang dan ruangan!');
+    final guests = _guests;
+    if (guests == null || guests < 1 || roomId == null) {
+      showMessage(context, 'Harap pilih jumlah pelanggan dan ruangan!');
       return;
     }
-    if (nama.isEmpty || tanggal.isEmpty || waktu.isEmpty) {
+    if (nama.isEmpty || tanggal.isEmpty || waktu == null) {
       showMessage(context, 'Nama, Tanggal, dan Waktu wajib diisi!');
       return;
     }
@@ -149,44 +153,26 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
     final menu = _menuCtrl.text.trim();
     final cart = CartStore.instance;
 
-    // Hitung total harga dasar ruangan + total menu
-    int roomRate = 50000;
-    if (_ruangan == 'Outdoor') roomRate = 75000;
-    if (_ruangan == 'VVIP') roomRate = 150000;
-    final totalEstimasi = roomRate * 2 + cart.totalPrice;
-
-    final resv = ReservasiData(
-      namaLengkap: nama,
-      tanggalKedatangan: tanggal,
+    setState(() => _submitting = true);
+    final saved = await ApiService.createReservation(
+      customerName: nama,
+      roomId: roomId,
+      tanggal: _selectedDate.toIso8601String().split('T')[0],
       waktu: waktu,
-      listMenu: menu.isEmpty ? 'Tidak Ada' : menu,
-      jumlahOrang: _jumlahOrang!,
-      ruangan: _ruangan!,
-      status: 'Menunggu Konfirmasi',
-      totalHarga: totalEstimasi,
+      jumlahOrang: guests.toString(),
+      catatan: menu,
       items: cart.items
-          .map((i) => {
-                'nama': i.item.name,
-                'harga': i.priceNumeric,
-                'jumlah': i.quantity,
-                'subtotal': i.subtotal,
-              })
+          .map((entry) =>
+              {'menu_item_id': entry.item.id, 'jumlah': entry.quantity})
           .toList(),
     );
-    ReservasiStore.instance.add(resv);
-
-    // Persist ke database MySQL db_reservasipml
-    final dateIso = _selectedDate.toIso8601String().split('T')[0];
-    ApiService.createReservation(
-      customerName: nama,
-      roomName: _ruangan!,
-      tanggal: dateIso,
-      waktu: waktu,
-      jumlahOrang: _jumlahOrang!,
-      totalHarga: totalEstimasi,
-      catatan: menu.isNotEmpty ? 'Menu: $menu' : '',
-    );
-
+    if (!mounted) return;
+    setState(() => _submitting = false);
+    if (!saved) {
+      showMessage(context,
+          'Reservasi gagal disimpan. Periksa jadwal dan pilihan Anda.');
+      return;
+    }
     _resetForm();
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const KonfirmasiScreen()),
@@ -198,61 +184,17 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
     return Scaffold(
       backgroundColor: _canvas,
       body: SafeArea(
+          child: Center(
+              child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 820),
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.event_available_rounded,
-                      color: _accent,
-                      size: 25,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'TABEBUYA RESTAURANT',
-                          style: TextStyle(
-                            color: _accent,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.4,
-                          ),
-                        ),
-                        SizedBox(height: 3),
-                        Text(
-                          'Buat reservasi',
-                          style: TextStyle(
-                            color: _ink,
-                            fontFamily: 'serif',
-                            fontSize: 27,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Pilih waktu, ruangan, dan menu untuk kunjunganmu.',
-                style: TextStyle(color: _muted, fontSize: 14, height: 1.4),
-              ),
-              const SizedBox(height: 22),
+              const RestaurantBanner(
+                  title: 'Buat reservasi', photo: 'vvip.png'),
+              const SizedBox(height: 18),
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
@@ -288,10 +230,34 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
                     ),
                     const SizedBox(height: 14),
                     const _Label('Waktu kedatangan'),
-                    _Field(
-                      controller: _waktuCtrl,
-                      hint: 'Contoh: 18:00 - 20:00',
-                      prefixIcon: Icons.access_time_rounded,
+                    const Text('Kedatangan 12.00–22.00 · Durasi reservasi 2 jam',
+                        style: TextStyle(color: _muted, fontSize: 12)),
+                    FutureBuilder<List<String>>(
+                      future: _arrivalTimes,
+                      builder: (context, snapshot) {
+                        if (snapshot.hasError) {
+                          return TextButton.icon(
+                            onPressed: () => setState(() =>
+                                _arrivalTimes = ApiService.fetchArrivalTimes()),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Muat ulang waktu kedatangan'),
+                          );
+                        }
+                        final times = snapshot.data ?? const <String>[];
+                        return DropdownButton<String>(
+                          isExpanded: true,
+                          value: _arrival,
+                          hint: Text(snapshot.hasData
+                              ? 'Pilih waktu kedatangan'
+                              : 'Memuat jadwal…'),
+                          items: [
+                            for (final time in times)
+                              DropdownMenuItem(value: time, child: Text(time))
+                          ],
+                          onChanged: (value) =>
+                              setState(() => _arrival = value),
+                        );
+                      },
                     ),
                     const SizedBox(height: 14),
                     const _Label('Nama pemesan'),
@@ -306,21 +272,88 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
                     const _SectionTitle(
                       icon: Icons.groups_2_outlined,
                       title: 'Atur tempat duduk',
-                      subtitle: 'Pilih jumlah tamu dan suasana ruangan.',
-                    ),
-                    const SizedBox(height: 16),
-                    const _Label('Jumlah tamu'),
-                    _RadioGroup(
-                      options: _opsiJumlahOrang,
-                      value: _jumlahOrang,
-                      onChanged: (v) => setState(() => _jumlahOrang = v),
+                      subtitle:
+                          'Pilih ruangan, lalu tentukan jumlah pelanggan.',
                     ),
                     const SizedBox(height: 16),
                     const _Label('Ruangan pilihan'),
-                    _RadioGroup(
-                      options: _opsiRuangan,
-                      value: _ruangan,
-                      onChanged: (v) => setState(() => _ruangan = v),
+                    CatalogList(
+                      load: () => ApiService.fetchRooms(reportError: true),
+                      empty: 'Belum ada ruangan untuk dipesan.',
+                      builder: (rooms) => ValueListenableBuilder<int?>(
+                          valueListenable: widget.selectedRoom,
+                          builder: (context, selected, _) {
+                            final room = rooms
+                                .where((r) => r['id'] == selected)
+                                .firstOrNull;
+                            final capacity = int.tryParse(
+                                    room?['kapasitas'].toString() ?? '') ??
+                                0;
+                            return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  CatalogWrap(minWidth: 220, children: [
+                                    for (final room in rooms)
+                                      ChoiceChip(
+                                        showCheckmark: false,
+                                        selected: selected == room['id'],
+                                        shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(16)),
+                                        label: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              ReservationPhoto(
+                                                  room['gambar']?.toString(),
+                                                  aspectRatio: 16 / 9),
+                                              const SizedBox(height: 8),
+                                              Row(children: [
+                                                Expanded(
+                                                    child: Text(
+                                                        room['nama_ruangan']
+                                                            .toString(),
+                                                        style: const TextStyle(
+                                                            fontWeight:
+                                                                FontWeight
+                                                                    .w600))),
+                                                Icon(
+                                                    selected == room['id']
+                                                        ? Icons.check_circle
+                                                        : Icons
+                                                            .radio_button_unchecked,
+                                                    size: 20),
+                                              ]),
+                                              Text(
+                                                  "${_currency.format(num.parse(room['harga_per_jam'].toString()))}/jam"),
+                                            ]),
+                                        onSelected: (_) => widget.selectedRoom
+                                            .value = room['id'] as int,
+                                      ),
+                                  ]),
+                                  const SizedBox(height: 16),
+                                  const _Label('Jumlah pelanggan'),
+                                  DropdownButton<int>(
+                                    isExpanded: true,
+                                    value: _guests,
+                                    hint: Text(selected == null
+                                        ? 'Pilih ruangan terlebih dahulu'
+                                        : 'Pilih jumlah pelanggan'),
+                                    items: [
+                                      for (int count = 1;
+                                          count <= capacity;
+                                          count++)
+                                        DropdownMenuItem(
+                                            value: count,
+                                            child: Text('$count pelanggan'))
+                                    ],
+                                    onChanged: capacity == 0
+                                        ? null
+                                        : (value) =>
+                                            setState(() => _guests = value),
+                                  ),
+                                ]);
+                          }),
                     ),
                     const SizedBox(height: 22),
                     const Divider(height: 1, color: _line),
@@ -488,7 +521,7 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
                       width: double.infinity,
                       height: 54,
                       child: FilledButton.icon(
-                        onPressed: _pesan,
+                        onPressed: _submitting ? null : _pesan,
                         icon: const Icon(Icons.arrow_forward_rounded),
                         label: const Text(
                           'Kirim reservasi',
@@ -512,7 +545,7 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
             ],
           ),
         ),
-      ),
+      ))),
     );
   }
 }
@@ -640,52 +673,6 @@ class _Field extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _RadioGroup extends StatelessWidget {
-  const _RadioGroup({
-    required this.options,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final List<String> options;
-  final String? value;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 2,
-      children: [
-        for (final option in options)
-          ChoiceChip(
-            label: Text(option),
-            selected: option == value,
-            onSelected: (_) => onChanged(option),
-            showCheckmark: false,
-            labelStyle: TextStyle(
-              color: option == value
-                  ? _ReservasiScreenState._accent
-                  : _ReservasiScreenState._ink,
-              fontSize: 13,
-              fontWeight: option == value ? FontWeight.w600 : FontWeight.normal,
-            ),
-            backgroundColor: _ReservasiScreenState._field,
-            selectedColor: _ReservasiScreenState._selected,
-            side: BorderSide(
-              color: option == value
-                  ? _ReservasiScreenState._accent
-                  : _ReservasiScreenState._line,
-            ),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(13),
-            ),
-          ),
-      ],
     );
   }
 }

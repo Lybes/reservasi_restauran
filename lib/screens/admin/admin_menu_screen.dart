@@ -1,10 +1,10 @@
+import '../../widgets/restaurant_layout.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../services/api_service.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/ui.dart';
-import '../../widgets/primary_button.dart';
 
 /// Padanan MenuListScreen & DrinksScreen pelanggan yang disesuaikan untuk Admin.
 /// Menggunakan model UI, tata letak MenuItemTile, dan pewarnaan yang sama persis dengan pelanggan.
@@ -16,7 +16,8 @@ class AdminMenuScreen extends StatefulWidget {
 }
 
 class _AdminMenuScreenState extends State<AdminMenuScreen> {
-  final _currency = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp', decimalDigits: 0);
+  final _currency =
+      NumberFormat.currency(locale: 'id_ID', symbol: 'Rp', decimalDigits: 0);
 
   String _selectedCategory = 'Semua';
   String _searchQuery = '';
@@ -24,6 +25,7 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
   List<Map<String, dynamic>> _menuList = [];
 
   static const _availableImages = [
+    'miegoreng.jpg',
     'chikenskin.jpg',
     'gorengan.jpg',
     'french.jpg',
@@ -39,6 +41,7 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
     'susutape.jpg',
     'blend.jpg',
     'kopikalcer.jpg',
+    'kopisusu.jpg',
     'kopibutter.jpg',
     'juzmangga.jpg',
     'juzapel.jpg',
@@ -55,7 +58,8 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
   Future<void> _loadMenu() async {
     setState(() => _loading = true);
     final data = await ApiService.fetchMenu(
-      kategori: _selectedCategory == 'Semua' ? null : _selectedCategory.toLowerCase(),
+      kategori:
+          _selectedCategory == 'Semua' ? null : _selectedCategory.toLowerCase(),
     );
     if (!mounted) return;
     setState(() {
@@ -67,15 +71,19 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
   List<Map<String, dynamic>> get _filteredMenu {
     if (_searchQuery.isEmpty) return _menuList;
     return _menuList
-        .where((m) =>
-            (m['nama'] ?? '').toString().toLowerCase().contains(_searchQuery.toLowerCase()))
+        .where((m) => (m['nama'] ?? '')
+            .toString()
+            .toLowerCase()
+            .contains(_searchQuery.toLowerCase()))
         .toList();
   }
 
   Future<void> _showAddEditDialog({Map<String, dynamic>? item}) async {
     final isEditing = item != null;
-    final nameCtrl = TextEditingController(text: item?['nama']?.toString() ?? '');
-    final priceCtrl = TextEditingController(text: item?['harga']?.toString() ?? '');
+    final nameCtrl =
+        TextEditingController(text: item?['nama']?.toString() ?? '');
+    final priceCtrl =
+        TextEditingController(text: item?['harga']?.toString() ?? '');
     String category = (item?['kategori'] ?? 'makanan').toString();
     String? selectedImage = item?['gambar']?.toString();
     if (selectedImage == null || !_availableImages.contains(selectedImage)) {
@@ -88,17 +96,21 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
         builder: (dialogCtx, setDialogState) {
           return AlertDialog(
             backgroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             title: Text(
               isEditing ? 'Edit Menu Restoran' : 'Tambah Menu Restoran',
-              style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.textDark),
+              style: const TextStyle(
+                  fontWeight: FontWeight.bold, color: AppColors.textDark),
             ),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Nama Menu*', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const Text('Nama Menu*',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                   const SizedBox(height: 4),
                   TextField(
                     controller: nameCtrl,
@@ -116,7 +128,9 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text('Harga (Rp)*', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const Text('Harga (Rp)*',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                   const SizedBox(height: 4),
                   TextField(
                     controller: priceCtrl,
@@ -135,7 +149,9 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text('Kategori', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const Text('Kategori',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                   const SizedBox(height: 4),
                   DropdownButtonFormField<String>(
                     initialValue: category,
@@ -150,16 +166,20 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
                       ),
                     ),
                     items: const [
-                      DropdownMenuItem(value: 'makanan', child: Text('Makanan')),
-                      DropdownMenuItem(value: 'minuman', child: Text('Minuman')),
+                      DropdownMenuItem(
+                          value: 'makanan', child: Text('Makanan')),
+                      DropdownMenuItem(
+                          value: 'minuman', child: Text('Minuman')),
                     ],
                     onChanged: (val) {
                       if (val != null) {
                         setDialogState(() {
                           category = val;
-                          if (val == 'makanan' && !selectedImage!.contains('jpg')) {
+                          if (val == 'makanan' &&
+                              !selectedImage!.contains('jpg')) {
                             selectedImage = 'chikenskin.jpg';
-                          } else if (val == 'minuman' && selectedImage == 'chikenskin.jpg') {
+                          } else if (val == 'minuman' &&
+                              selectedImage == 'chikenskin.jpg') {
                             selectedImage = 'esteh.jpg';
                           }
                         });
@@ -167,7 +187,9 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
                     },
                   ),
                   const SizedBox(height: 12),
-                  const Text('Pilih Foto Menu', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const Text('Pilih Foto Menu',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                   const SizedBox(height: 4),
                   DropdownButtonFormField<String>(
                     initialValue: selectedImage,
@@ -193,7 +215,8 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
                                 width: 26,
                                 height: 26,
                                 fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => const Icon(Icons.fastfood, size: 20),
+                                errorBuilder: (_, __, ___) =>
+                                    const Icon(Icons.fastfood, size: 20),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -205,7 +228,8 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
                         ),
                       );
                     }).toList(),
-                    onChanged: (val) => setDialogState(() => selectedImage = val),
+                    onChanged: (val) =>
+                        setDialogState(() => selectedImage = val),
                   ),
                 ],
               ),
@@ -213,14 +237,16 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Batal', style: TextStyle(color: AppColors.textMuted)),
+                child: const Text('Batal',
+                    style: TextStyle(color: AppColors.textMuted)),
               ),
               FilledButton(
                 onPressed: () {
                   final name = nameCtrl.text.trim();
                   final price = int.tryParse(priceCtrl.text.trim()) ?? 0;
                   if (name.isEmpty || price <= 0) {
-                    showMessage(dialogCtx, 'Nama dan harga harus diisi dengan benar');
+                    showMessage(
+                        dialogCtx, 'Nama dan harga harus diisi dengan benar');
                     return;
                   }
 
@@ -233,7 +259,8 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
                 },
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.button,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(6)),
                 ),
                 child: Text(isEditing ? 'Simpan' : 'Tambah'),
               ),
@@ -271,7 +298,8 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
 
     if (!mounted) return;
     if (ok) {
-      showMessage(context, isEditing ? 'Menu berhasil diperbarui' : 'Menu berhasil ditambahkan');
+      showMessage(context,
+          isEditing ? 'Menu berhasil diperbarui' : 'Menu berhasil ditambahkan');
       _loadMenu();
     } else {
       showMessage(context, 'Gagal menyimpan data menu');
@@ -314,228 +342,55 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.pageBg,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Header model MenuListScreen pelanggan
-            Container(
-              padding: const EdgeInsets.all(16),
-              color: AppColors.pageBg,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Daftar Menu Restoran',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textDark,
-                        ),
-                      ),
-                      PrimaryButton(
-                        label: '+ Tambah Menu',
-                        height: 38,
-                        onPressed: () => _showAddEditDialog(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  // Search
-                  TextField(
-                    onChanged: (v) => setState(() => _searchQuery = v),
-                    style: const TextStyle(color: AppColors.textDark),
-                    decoration: InputDecoration(
-                      hintText: 'Cari makanan atau minuman...',
-                      prefixIcon: const Icon(Icons.search, size: 20, color: AppColors.textMuted),
-                      filled: true,
-                      fillColor: Colors.white,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.all(12),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(color: AppColors.divider),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(color: AppColors.divider),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  // Kategori selector
-                  Row(
-                    children: ['Semua', 'Makanan', 'Minuman'].map((cat) {
-                      final isSelected = _selectedCategory == cat;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(
-                            cat,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                              color: isSelected ? Colors.white : AppColors.textDark,
-                            ),
-                          ),
-                          selected: isSelected,
-                          selectedColor: AppColors.button,
-                          backgroundColor: Colors.white,
-                          showCheckmark: false,
-                          onSelected: (_) {
-                            setState(() => _selectedCategory = cat);
-                            _loadMenu();
-                          },
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ],
-              ),
-            ),
-
-            const Divider(height: 1, color: AppColors.divider),
-
-            // List model MenuItemTile pelanggan
-            Expanded(
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
-                  : _filteredMenu.isEmpty
-                      ? const Center(
-                          child: Text(
-                            'Tidak ada menu yang sesuai',
-                            style: TextStyle(color: AppColors.textMuted),
-                          ),
-                        )
-                      : RefreshIndicator(
-                          color: AppColors.primary,
-                          onRefresh: _loadMenu,
-                          child: ListView.builder(
-                            padding: const EdgeInsets.all(16),
-                            itemCount: _filteredMenu.length,
-                            itemBuilder: (context, index) {
-                              final item = _filteredMenu[index];
-                              return _buildMenuItemTileModel(item);
-                            },
-                          ),
-                        ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Model tile identik dengan MenuItemTile di menu_item_tile.dart pelanggan
-  Widget _buildMenuItemTileModel(Map<String, dynamic> item) {
-    final nama = item['nama']?.toString() ?? '-';
-    final harga = int.tryParse(item['harga']?.toString() ?? '0') ?? 0;
-    final gambar = item['gambar']?.toString() ?? 'chikenskin.jpg';
-    final kategori = (item['kategori']?.toString() ?? 'makanan').toUpperCase();
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Gambar menu (120 x 90, persis MenuItemTile pelanggan)
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: Image.asset(
-              'assets/images/$gambar',
-              width: 120,
-              height: 90,
-              fit: BoxFit.cover,
-              cacheWidth: 360,
-              errorBuilder: (_, __, ___) => Container(
-                width: 120,
-                height: 90,
-                color: AppColors.fieldBg,
-                child: const Icon(Icons.fastfood, color: Colors.white),
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-
-          // Detail menu
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  nama,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textDark,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  _currency.format(harga),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  kategori,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.button,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    InkWell(
-                      onTap: () => _showAddEditDialog(item: item),
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        child: Text(
-                          'Edit',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.button,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    InkWell(
-                      onTap: () => _deleteMenu(item),
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        child: Text(
-                          'Hapus',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.cancel,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+    final rows = _filteredMenu;
+    return RestaurantPage(onRefresh: _loadMenu, children: [
+      RestaurantBanner(
+          title: 'Kelola menu',
+          photo: 'pizza.jpg',
+          action: FilledButton.tonalIcon(
+              onPressed: () => _showAddEditDialog(),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Tambah menu'))),
+      const SizedBox(height: 20),
+      CatalogSearch(
+          hint: 'Cari makanan atau minuman',
+          onChanged: (value) => setState(() => _searchQuery = value)),
+      const SizedBox(height: 12),
+      CatalogFilters(
+          options: const ['Semua', 'Makanan', 'Minuman'],
+          selected: _selectedCategory,
+          onSelect: (value) {
+            setState(() => _selectedCategory = value);
+            _loadMenu();
+          }),
+      const SizedBox(height: 12),
+      if (_loading)
+        const Center(child: CircularProgressIndicator())
+      else if (rows.isEmpty)
+        const RestaurantEmpty(
+            'Tidak ada menu yang dapat ditampilkan.', Icons.restaurant_menu)
+      else
+        CatalogWrap(children: [
+          for (final row in rows)
+            DiningCard(
+                image: 'assets/images/${row['gambar'] ?? ''}',
+                title: row['nama'].toString(),
+                showFullPhoto: row['kategori'] == 'minuman',
+                detail:
+                    '${row['kategori']}  /  ${_currency.format(num.parse(row['harga'].toString()))}',
+                action: Row(children: [
+                  OutlinedButton.icon(
+                      onPressed: () => _showAddEditDialog(item: row),
+                      icon: const Icon(Icons.edit_outlined, size: 16),
+                      label: const Text('Edit')),
+                  const Spacer(),
+                  IconButton(
+                      tooltip: 'Hapus menu',
+                      onPressed: () => _deleteMenu(row),
+                      icon: const Icon(Icons.delete_outline,
+                          color: AppColors.cancel)),
+                ])),
+        ]),
+    ]);
   }
 }
