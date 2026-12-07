@@ -8,7 +8,6 @@ import '../services/api_service.dart';
 import '../utils/ui.dart';
 import '../widgets/cart_crud_modal.dart';
 import '../widgets/primary_button.dart';
-import 'konfirmasi_screen.dart';
 import 'menu_list_screen.dart';
 import 'pembayaran_screen.dart';
 
@@ -35,15 +34,10 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
   static const _minSpendVvip = 300000;
 
   static const _opsiJumlahOrang = [
-    _OpsiOrang(
-    '1 orang',
-    Icons.person),
-    _OpsiOrang('2-4 orang',
-    Icons.people),
-    _OpsiOrang('5-10 orang',
-    Icons.groups),
+    _OpsiOrang('1 orang', Icons.person),
+    _OpsiOrang('2-4 orang', Icons.people),
+    _OpsiOrang('5-10 orang', Icons.groups),
     _OpsiOrang('10+ orang', Icons.diversity_3),
-  
   ];
 
   static const _opsiRuangan = [
@@ -70,7 +64,7 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
       NumberFormat.currency(locale: 'id_ID', symbol: 'Rp', decimalDigits: 0);
 
   // ===== Controller =====
-  final _jadwalCtrl = TextEditingController(); // 1 field: tanggal + waktu
+  final _jadwalCtrl = TextEditingController();
   final _namaCtrl = TextEditingController();
   final _menuCtrl = TextEditingController();
 
@@ -83,7 +77,6 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
   String? _kodeMeja; // '01'..'20' atau 'Ruang 1' / 'Ruang 2'
   bool _submitting = false;
 
-  // Meja yang sudah terisi pada tanggal + jam + ruangan terpilih
   Set<String> _mejaTerisi = {};
   bool _loadingMeja = false;
   int _loadToken = 0;
@@ -151,7 +144,7 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
       ? ''
       : '${_dateFormat.format(_selectedDate)} • $_waktuText';
 
-  // ===== Jadwal (tanggal -> jam mulai -> jam selesai) =====
+  // ===== Jadwal =====
   Future<TimeOfDay?> _ambilJam(String helpText, TimeOfDay initial) {
     return showTimePicker(
       context: context,
@@ -164,7 +157,6 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
     );
   }
 
-  /// Satu alur: tanggal -> jam mulai -> jam selesai. Batal di tengah = tidak ada yang berubah.
   Future<void> _pickJadwal() async {
     final today = DateUtils.dateOnly(DateTime.now());
     final date = await showDatePicker(
@@ -217,11 +209,10 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
       _jadwalCtrl.text = _jadwalText;
       _kodeMeja = null;
     });
-    _refreshMeja(); // memanggil pengecekan meja
+    _refreshMeja();
   }
 
   // ===== Ketersediaan Meja =====
-  /// Format ruangan yang disimpan: "Indoor - Meja 05" / "VVIP - Ruang 1".
   String _labelRuangan(String ruangan, String kode) =>
       ruangan == 'VVIP' ? 'VVIP - $kode' : '$ruangan - Meja $kode';
 
@@ -230,16 +221,14 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
     return List.generate(20, (i) => (i + 1).toString().padLeft(2, '0'));
   }
 
-  /// Cek bentrok jam: "HH:mm - HH:mm" vs jam yang dipilih.
   bool _bentrok(String waktu) {
     final match = RegExp(r'(\d{1,2})[:.](\d{2})\s*-\s*(\d{1,2})[:.](\d{2})')
         .firstMatch(waktu);
-    // Jika format tidak terbaca, anggap bentrok agar aman
     if (match == null) return true;
-    final s = int.parse(match.group(1)!) * 60 + int.parse(match.group(2)!); // mulai lama
-    final e = int.parse(match.group(3)!) * 60 + int.parse(match.group(4)!); // selesai lama
-    final ns = _menit(_jamMulai!); // mulai baru
-    final ne = _menit(_jamSelesai!); // selesai baru
+    final s = int.parse(match.group(1)!) * 60 + int.parse(match.group(2)!);
+    final e = int.parse(match.group(3)!) * 60 + int.parse(match.group(4)!);
+    final ns = _menit(_jamMulai!);
+    final ne = _menit(_jamSelesai!);
     return ns < e && ne > s;
   }
 
@@ -252,18 +241,14 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
     final token = ++_loadToken;
     setState(() => _loadingMeja = true);
 
-    // Database = sumber kebenaran (data lokal tidak tahu reservasi yang sudah kedaluwarsa)
     final all = <ReservasiData>[];
     try {
       final raw = await ApiService.fetchReservations(status: null);
       all.addAll(raw.map((j) => ReservasiData.fromJson(j)));
-    } catch (_) {
-      // Jika gagal, anggap tidak ada data
-    }
+    } catch (_) {}
 
     if (!mounted || token != _loadToken) return;
 
-    // Tanggal bisa berformat tampilan atau ISO (yyyy-MM-dd) dari database
     final tanggalOk = {
       _dateFormat.format(_selectedDate),
       _selectedDate.toIso8601String().split('T')[0],
@@ -272,7 +257,6 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
 
     final terisi = <String>{};
     for (final r in all) {
-      // "Menunggu Pembayaran" otomatis dihitung terisi (hanya Dibatalkan & Selesai yang dilewati)
       if (r.status == 'Dibatalkan' || r.status == 'Selesai') continue;
       if (!tanggalOk.contains(r.tanggalKedatangan)) continue;
       if (!r.ruangan.startsWith(prefix)) continue;
@@ -282,7 +266,6 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
     setState(() {
       _mejaTerisi = terisi;
       _loadingMeja = false;
-      // Meja pilihan ternyata sudah dipesan orang lain
       if (_kodeMeja != null &&
           terisi.contains(_labelRuangan(_ruangan!, _kodeMeja!))) {
         _kodeMeja = null;
@@ -290,7 +273,7 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
     });
   }
 
-  // ===== Menu =====
+  // ===== Menu & Keranjang =====
   Future<void> _pilihMenu() async {
     final result = await Navigator.of(context).push<String>(
       MaterialPageRoute(builder: (_) => const MenuListScreen()),
@@ -302,7 +285,6 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
     }
   }
 
-  // ===== Keranjang =====
   Future<void> _bukaModalKeranjang() async {
     await CartCrudModal.show(context);
 
@@ -319,20 +301,20 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
 
     if (nama.isEmpty) {
       showMessage(context, 'Nama wajib diisi!');
-      return; // validasi nama
+      return;
     }
     if (_jamMulai == null || _jamSelesai == null) {
       showMessage(context, 'Harap pilih tanggal dan waktu reservasi!');
-      return; // validasi jadwal
+      return;
     }
     if (_hariIni && _menit(_jamMulai!) <= _menit(TimeOfDay.now())) {
       showMessage(
           context, 'Jam mulai sudah lewat, pilih ulang tanggal & waktu');
-      return; 
+      return;
     }
     if (_jumlahOrang == null || _ruangan == null) {
       showMessage(context, 'Harap pilih jumlah orang dan ruangan!');
-      return; // validassi orang & ruang
+      return;
     }
     if (_kodeMeja == null) {
       showMessage(
@@ -341,14 +323,14 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
             ? 'Harap pilih ruang VVIP!'
             : 'Harap pilih kode meja!',
       );
-      return; // validasi meja
+      return;
     }
 
     final cart = CartStore.instance;
     if (cart.isEmpty) {
       showMessage(
           context, 'Pilih menu terlebih dahulu untuk menghitung pembayaran');
-      return; // keranjang tidak boleh kosong
+      return;
     }
     if (_ruangan == 'VVIP' && cart.totalPrice < _minSpendVvip) {
       showMessage(
@@ -356,10 +338,9 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
         'Minimal spend VVIP ${_currency.format(_minSpendVvip)}. '
         'Pesanan kamu baru ${_currency.format(cart.totalPrice)}.',
       );
-      return; // ada minimal spend
+      return;
     }
 
-    // Cek ulang ketersediaan meja
     final label = _labelRuangan(_ruangan!, _kodeMeja!);
     await _refreshMeja();
     if (!mounted) return;
@@ -371,8 +352,8 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
 
     final menu = _menuCtrl.text.trim();
     final total = cart.totalPrice;
-    final List<Map<String, dynamic>> items = cart.items
-        .map<Map<String, dynamic>>((i) => {
+    final items = cart.items
+        .map((i) => {
               'nama': i.item.name,
               'harga': i.priceNumeric,
               'jumlah': i.quantity,
@@ -417,6 +398,7 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
     ReservasiStore.instance.add(resv);
 
     _resetForm();
+    if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => PembayaranScreen(reservasi: resv)),
     );
@@ -425,6 +407,8 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
   // ===== Tampilan =====
   @override
   Widget build(BuildContext context) {
+    final codes = _ruangan == null ? const <String>[] : _daftarKode(_ruangan!);
+
     return Scaffold(
       backgroundColor: _canvas,
       body: SafeArea(
@@ -488,103 +472,82 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: Colors.white),
+                  border: Border.all(color: _line),
                   boxShadow: const [
                     BoxShadow(
                       color: Color(0x12000000),
                       blurRadius: 24,
                       offset: Offset(0, 10),
-          padding: const EdgeInsets.all(16),
-          child: Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // ===== Judul =====
-                const Text(
-                  'Reservasi',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textDark,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Divider(height: 1, color: AppColors.divider),
-                const SizedBox(height: 12),
-
-                // ===== Tanggal & Waktu =====
-                const _Label(
-                    'Tanggal & Waktu Reservasi* (jam operasional 10:00 - 19:00)'),
-                _Field(
-                  controller: _jadwalCtrl,
-                  hint: 'Pilih tanggal & waktu...',
-                  readOnly: true,
-                  onTap: _pickJadwal,
-                  suffix: const Icon(Icons.calendar_month, size: 20),
-                ),
-                const SizedBox(height: 14),
-
-                // ===== Nama =====
-                const _Label('Nama Lengkap*'),
-                _Field(controller: _namaCtrl, hint: 'Nama Lengkap'),
-                const SizedBox(height: 14),
-
-                // ===== List Menu =====
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const _Label('List menu *'),
-                    ListenableBuilder(
-                      listenable: CartStore.instance,
-                      builder: (context, _) {
-                        if (CartStore.instance.isEmpty) {
-                          return const SizedBox.shrink();
-                        }
-                        return InkWell(
-                          onTap: _bukaModalKeranjang,
-                          child: const Row(
-                            children: [
-                              Icon(Icons.edit_note,
-                                  size: 16, color: AppColors.button),
-                              SizedBox(width: 4),
-                              Text(
-                                'Kelola Keranjang (CRUD)',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.button,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
                     ),
                   ],
                 ),
-                _Field(
-                  controller: _menuCtrl,
-                  hint: 'Klik "Menu List" untuk memilih menu makanan & minuman',
-                  readOnly: true,
-                  onTap: _pilihMenu,
-                  suffix: IconButton(
-                    icon: const Icon(Icons.shopping_cart_outlined, size: 20),
-                    onPressed: _bukaModalKeranjang,
-                  ),
-                ),
-                const SizedBox(height: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const _Label(
+                      'Tanggal & Waktu Reservasi* (jam operasional 10:00 - 19:00)',
+                    ),
+                    _Field(
+                      controller: _jadwalCtrl,
+                      hint: 'Pilih tanggal & waktu...',
+                      readOnly: true,
+                      onTap: _pickJadwal,
+                      suffix: const Icon(Icons.calendar_month, size: 20),
+                    ),
+                    const SizedBox(height: 14),
 
-                // Rincian Ringkas Keranjang jika sudah memilih menu
-                ListenableBuilder(
-                  listenable: CartStore.instance,
-                  builder: (context, _) {
-                    final cart = CartStore.instance;
+                    const _Label('Nama Lengkap*'),
+                    _Field(controller: _namaCtrl, hint: 'Nama Lengkap'),
+                    const SizedBox(height: 14),
 
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const _Label('List menu *'),
+                        ListenableBuilder(
+                          listenable: CartStore.instance,
+                          builder: (context, _) {
+                            if (CartStore.instance.isEmpty) {
+                              return const SizedBox.shrink();
+                            }
+                            return InkWell(
+                              onTap: _bukaModalKeranjang,
+                              child: const Row(
+                                children: [
+                                  Icon(Icons.edit_note,
+                                      size: 16, color: _accent),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Kelola Keranjang',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: _accent,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                    _Field(
+                      controller: _menuCtrl,
+                      hint: 'Pilih menu makanan & minuman',
+                      readOnly: true,
+                      onTap: _pilihMenu,
+                      suffix: IconButton(
+                        icon: const Icon(Icons.shopping_cart_outlined, size: 20),
+                        onPressed: _bukaModalKeranjang,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+
+                    ListenableBuilder(
+                      listenable: CartStore.instance,
+                      builder: (context, _) {
+                        final cart = CartStore.instance;
                         if (cart.isEmpty) {
                           return SizedBox(
                             width: double.infinity,
@@ -604,97 +567,193 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
                           );
                         }
 
-                    return Container(
-                      margin: const EdgeInsets.only(top: 4, bottom: 4),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.fieldBg,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.divider),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                '${cart.totalCount} Menu Dipesan',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                  color: AppColors.textDark,
-                                ),
-                              ),
-                              Text(
-                                _currency.format(cart.totalPrice),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                  color: AppColors.button,
-                                ),
-                              ),
-                            ],
+                        return Container(
+                          margin: const EdgeInsets.only(top: 4, bottom: 4),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: _field,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: _line),
                           ),
-                          const SizedBox(height: 10),
-                          Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: _bukaModalKeranjang,
-                                  icon: const Icon(Icons.shopping_bag_outlined, size: 16),
-                                  label: const Text('Tampilkan Pesanan'),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: AppColors.button,
-                                    side: const BorderSide(color: AppColors.button),
-                                    padding: const EdgeInsets.symmetric(vertical: 8),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(6),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    '${cart.totalCount} Menu Dipesan',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      color: _ink,
                                     ),
                                   ),
-                                ),
+                                  Text(
+                                    _currency.format(cart.totalPrice),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                      color: _accent,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: PrimaryButton(
-                                  label: '+ Tambah Menu',
-                                  height: 38,
-                                  onPressed: _pilihMenu,
-                                ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      onPressed: _bukaModalKeranjang,
+                                      icon: const Icon(
+                                          Icons.shopping_bag_outlined,
+                                          size: 16),
+                                      label: const Text('Kelola'),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: _accent,
+                                        side: const BorderSide(color: _accent),
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 8),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: PrimaryButton(
+                                      label: '+ Tambah Menu',
+                                      height: 38,
+                                      onPressed: _pilihMenu,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
+                        );
+                      },
+                    ),
+
+                    const SizedBox(height: 18),
+                    const _Label('Untuk Berapa Orang?*'),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final o in _opsiJumlahOrang)
+                          ChoiceChip(
+                            label: Text(o.label),
+                            avatar: Icon(o.icon, size: 18),
+                            selected: _jumlahOrang == o.label,
+                            onSelected: (_) =>
+                                setState(() => _jumlahOrang = o.label),
+                            showCheckmark: false,
+                            labelStyle: TextStyle(
+                              color: _jumlahOrang == o.label ? _accent : _ink,
+                              fontWeight: _jumlahOrang == o.label
+                                  ? FontWeight.w600
+                                  : FontWeight.normal,
+                            ),
+                            backgroundColor: _field,
+                            selectedColor: _selected,
+                            side: BorderSide(
+                              color: _jumlahOrang == o.label ? _accent : _line,
+                            ),
+                          ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 18),
+                    const _Label('Pilih Ruangan*'),
+                    Column(
+                      children: [
+                        for (final r in _opsiRuangan) ...[
+                          _RuanganTile(
+                            opsi: r,
+                            selected: _ruangan == r.nama,
+                            extra: r.nama == 'VVIP'
+                                ? 'Min. spend ${_currency.format(_minSpendVvip)}'
+                                : null,
+                            onTap: () {
+                              setState(() {
+                                _ruangan = r.nama;
+                                _kodeMeja = null;
+                              });
+                              _refreshMeja();
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                      ],
+                    ),
+
+                    if (_ruangan != null) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _Label(
+                            _ruangan == 'VVIP'
+                                ? 'Pilih Ruang VVIP*'
+                                : 'Pilih Nomor Meja*',
+                          ),
+                          if (_loadingMeja)
+                            const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: _accent,
+                              ),
+                            ),
                         ],
                       ),
-                    );
-                  },
-                ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final code in codes) ...[
+                            Builder(
+                              builder: (_) {
+                                final fullLabel =
+                                    _labelRuangan(_ruangan!, code);
+                                final terisi = _mejaTerisi.contains(fullLabel);
+                                return _MejaChip(
+                                  label: code,
+                                  selected: _kodeMeja == code,
+                                  terisi: terisi,
+                                  wide: _ruangan == 'VVIP',
+                                  onTap: terisi
+                                      ? () => showMessage(
+                                            context,
+                                            '$fullLabel sudah terisi di jam tersebut',
+                                          )
+                                      : () => setState(() => _kodeMeja = code),
+                                );
+                              },
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
 
-                const SizedBox(height: 18),
-                const _Label('Untuk Berapa Orang?*'),
-                _RadioGroup(
-                  options: _opsiJumlahOrang,
-                  value: _jumlahOrang,
-                  onChanged: (v) => setState(() => _jumlahOrang = v),
+                    const SizedBox(height: 26),
+                    Center(
+                      child: PrimaryButton(
+                        label: _submitting ? 'Memproses...' : 'Pesan',
+                        width: 150,
+                        height: 45,
+                        onPressed: _submitting ? null : _pesan,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 18),
-                const _Label('Pilih Ruangan'),
-                _RadioGroup(
-                  options: _opsiRuangan,
-                  value: _ruangan,
-                  onChanged: (v) => setState(() => _ruangan = v),
-                ),
-                const SizedBox(height: 26),
-                Center(
-                  child: PrimaryButton(
-                    label: 'Pesan',
-                    width: 120,
-                    height: 45,
-                    onPressed: _pesan,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -702,60 +761,6 @@ class _ReservasiScreenState extends State<ReservasiScreen> {
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: _ReservasiScreenState._selected,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Icon(icon, color: _ReservasiScreenState._accent, size: 21),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  color: _ReservasiScreenState._ink,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  color: _ReservasiScreenState._muted,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// ===== Model Opsi =====
 class _OpsiOrang {
   const _OpsiOrang(this.label, this.icon);
   final String label;
@@ -773,7 +778,6 @@ class _OpsiRuangan {
   final String deskripsi;
 }
 
-// ===== Widget: Label =====
 class _Label extends StatelessWidget {
   const _Label(this.text);
   final String text;
@@ -794,7 +798,6 @@ class _Label extends StatelessWidget {
   }
 }
 
-// ===== Widget: Field Input =====
 class _Field extends StatelessWidget {
   const _Field({
     required this.controller,
@@ -849,12 +852,12 @@ class _Field extends StatelessWidget {
   }
 }
 
-/// Pengganti RadioGroup + RadioButton (satu pilihan dari beberapa opsi).
-class _RadioGroup extends StatelessWidget {
-  const _RadioGroup({
-    required this.options,
-    required this.value,
-    required this.onChanged,
+class _RuanganTile extends StatelessWidget {
+  const _RuanganTile({
+    required this.opsi,
+    required this.selected,
+    required this.onTap,
+    this.extra,
   });
 
   final _OpsiRuangan opsi;
@@ -864,45 +867,19 @@ class _RadioGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 2,
-      children: [
-        for (final option in options)
-          ChoiceChip(
-            label: Text(option),
-            selected: option == value,
-            onSelected: (_) => onChanged(option),
-            showCheckmark: false,
-            labelStyle: TextStyle(
-              color: option == value
-                  ? _ReservasiScreenState._accent
-                  : _ReservasiScreenState._ink,
-              fontSize: 13,
-              fontWeight: option == value ? FontWeight.w600 : FontWeight.normal,
-            ),
-            backgroundColor: _ReservasiScreenState._field,
-            selectedColor: _ReservasiScreenState._selected,
-            side: BorderSide(
-              color: option == value
-                  ? _ReservasiScreenState._accent
-                  : _ReservasiScreenState._line,
-            ),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(13),
     return InkWell(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(12),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: selected
-              ? AppColors.button.withValues(alpha: 0.08)
-              : Colors.white,
-          borderRadius: BorderRadius.circular(10),
+          color: selected ? _ReservasiScreenState._selected : Colors.white,
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? AppColors.button : AppColors.divider,
-            width: selected ? 2 : 1,
+            color: selected
+                ? _ReservasiScreenState._accent
+                : _ReservasiScreenState._line,
+            width: selected ? 1.8 : 1,
           ),
         ),
         child: Row(
@@ -910,10 +887,10 @@ class _RadioGroup extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: AppColors.fieldBg,
+                color: _ReservasiScreenState._field,
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(opsi.icon, color: AppColors.button),
+              child: Icon(opsi.icon, color: _ReservasiScreenState._accent),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -925,14 +902,16 @@ class _RadioGroup extends StatelessWidget {
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 15,
-                      color: AppColors.textDark,
+                      color: _ReservasiScreenState._ink,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     opsi.deskripsi,
                     style: const TextStyle(
-                        fontSize: 12, color: AppColors.textMuted),
+                      fontSize: 12,
+                      color: _ReservasiScreenState._muted,
+                    ),
                   ),
                   if (extra != null) ...[
                     const SizedBox(height: 2),
@@ -941,7 +920,7 @@ class _RadioGroup extends StatelessWidget {
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.button,
+                        color: _ReservasiScreenState._accent,
                       ),
                     ),
                   ],
@@ -950,7 +929,9 @@ class _RadioGroup extends StatelessWidget {
             ),
             Icon(
               selected ? Icons.check_circle : Icons.radio_button_unchecked,
-              color: selected ? AppColors.button : Colors.grey,
+              color: selected
+                  ? _ReservasiScreenState._accent
+                  : _ReservasiScreenState._muted,
             ),
           ],
         ),
@@ -959,7 +940,6 @@ class _RadioGroup extends StatelessWidget {
   }
 }
 
-// ===== Widget: Chip Kode Meja =====
 class _MejaChip extends StatelessWidget {
   const _MejaChip({
     required this.label,
@@ -979,64 +959,43 @@ class _MejaChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final Color bg;
     final Color fg;
+    final Color border;
+
     if (terisi) {
-      bg = const Color(0xFFE0E0E0);
-      fg = const Color(0xFF9E9E9E);
+      bg = const Color(0xFFECE7E2);
+      fg = _ReservasiScreenState._muted;
+      border = _ReservasiScreenState._line;
     } else if (selected) {
-      bg = AppColors.button;
-      fg = Colors.white;
+      bg = _ReservasiScreenState._selected;
+      fg = _ReservasiScreenState._accent;
+      border = _ReservasiScreenState._accent;
     } else {
-      bg = AppColors.fieldBg;
-      fg = AppColors.textDark;
+      bg = _ReservasiScreenState._field;
+      fg = _ReservasiScreenState._ink;
+      border = _ReservasiScreenState._line;
     }
 
-    return SizedBox(
-      width: wide ? 110 : 52,
-      height: 40,
-      child: Material(
-        color: bg,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: terisi ? null : onTap,
-          child: Center(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: fg,
-                decoration: terisi ? TextDecoration.lineThrough : null,
-              ),
-            ),
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Container(
+        width: wide ? 110 : 54,
+        height: 40,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: border, width: selected ? 1.5 : 1),
+        ),
+        child: Text(
+          terisi ? '$label (Penuh)' : label,
+          style: TextStyle(
+            color: fg,
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.bold : FontWeight.w500,
           ),
         ),
       ),
-    );
-  }
-}
-
-// ===== Widget: Legenda =====
-class _Legend extends StatelessWidget {
-  const _Legend({required this.color, required this.text});
-  final Color color;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(3),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text(text,
-            style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
-      ],
     );
   }
 }
