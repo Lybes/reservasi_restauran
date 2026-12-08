@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
 
-/// Padanan dari res/values/colors.xml dan warna hardcode di layout XML.
 class AppColors {
   AppColors._();
-
-  static const primary = Color(0xFF03A9F4); // colorPrimary
-  static const button = Color(0xFF32A8E0); // backgroundTint tombol
-  static const success = Color(0xFF4CAF50); // green_success
-  static const cancel = Color(0xFFF44336); // red_cancel
-  static const pending = Color(0xFFFF9800); // orange_pending
-  static const textDark = Color(0xFF333333);
-  static const textMuted = Color(0xFF555555);
-  static const fieldBg = Color(0xFFE8E8E8);
-  static const pageBg = Color(0xFFF5F5F5);
-  static const divider = Color(0xFFDDDDDD);
+  static const primary = Color(0xFF244963);
+  static const button = primary;
+  static const espresso = Color(0xFF784B32);
+  static const success = Color(0xFF267053);
+  static const cancel = Color(0xFFA64548);
+  static const pending = Color(0xFF976310);
+  static const textDark = Color(0xFF352921);
+  static const textMuted = Color(0xFF66594F);
+  static const fieldBg = Color(0xFFE6EEF4);
+  static const pageBg = Color(0xFFF8F4EF);
+  static const divider = Color(0xFFDDD3C9);
 }

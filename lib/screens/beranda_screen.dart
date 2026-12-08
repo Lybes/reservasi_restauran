@@ -1,80 +1,163 @@
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../widgets/restaurant_layout.dart';
+import '../widgets/catalog_list.dart';
+import '../widgets/tabebuya_brand.dart';
+import '../theme/app_colors.dart';
 import '../models/room.dart';
+import '../services/api_service.dart';
 import '../widgets/room_card.dart';
+import 'login_screen.dart';
 
 /// Padanan BerandaFragment + fragment_beranda.xml.
-class BerandaScreen extends StatelessWidget {
-  const BerandaScreen({super.key, required this.onPesan});
+class BerandaScreen extends StatefulWidget {
+  const BerandaScreen({
+    super.key,
+    required this.onHome,
+    required this.onReservasi,
+    required this.onPesan,
+  });
 
-  /// Dipanggil saat tombol "Pesan Sekarang" ditekan (pindah ke tab Reservasi).
-  final VoidCallback onPesan;
+  final VoidCallback onHome;
+  final VoidCallback onReservasi;
+  final ValueChanged<int> onPesan;
 
-  static const _rooms = <Room>[
-    Room(
-      name: 'Indoor',
-      description:
-          'Ruangan indoor utama dengan suasana hangat dan pencahayaan lembut. Cocok untuk makan bersama keluarga atau teman.',
-      imagePath: 'assets/images/indoor.png',
-    ),
-    Room(
-      name: 'Outdoor',
-      description:
-          'Area makan terbuka dengan pemandangan luar dan udara segar. Cocok untuk suasana santai atau romantis.',
-      imagePath: 'assets/images/outdoor.png',
-    ),
-    Room(
-      name: 'VVIP',
-      description:
-          'Ruangan eksklusif dengan pencahayaan mewah dan interior premium. Ideal untuk acara khusus atau tamu VIP.',
-      imagePath: 'assets/images/vvip.png',
-    ),
-  ];
+  @override
+  State<BerandaScreen> createState() => _BerandaScreenState();
+}
+
+class _BerandaScreenState extends State<BerandaScreen> {
+  String _userName = 'Pelanggan';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUser();
+  }
+
+  // Mengambil nama pengguna dari Firebase Firestore
+  Future<void> _loadUser() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+
+      if (user == null) return;
+
+      final userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+
+      final nama = userDoc.data()?['nama'];
+
+      if (nama is String && nama.trim().isNotEmpty && mounted) {
+        setState(() => _userName = nama);
+      }
+    } catch (e) {
+      debugPrint('Gagal mengambil nama pengguna: $e');
+    }
+  }
+
+  // Logout menggunakan Firebase Authentication
+  Future<void> _logout() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: const Text('Keluar dari Akun?'),
+        content: const Text(
+          'Anda akan keluar dari akun reservasi Tabebuya.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+            ),
+            child: const Text('Keluar'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true && mounted) {
+      try {
+        await FirebaseAuth.instance.signOut();
+
+        if (!mounted) return;
+
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(
+            builder: (_) => const LoginScreen(),
+          ),
+          (route) => false,
+        );
+      } catch (e) {
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Gagal keluar dari akun.'),
+          ),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Image.asset('assets/images/logoresto.png', width: 40, height: 40),
-            const Text(
-              'tabebuya',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+    return RestaurantPage(children: [
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          TabebuyaBrand(onHome: widget.onHome),
+          IconButton(
+            icon: const Icon(
+              Icons.logout,
+              color: AppColors.textDark,
             ),
-            const SizedBox(height: 8),
-            const Text('Hai, (nama pengguna)', style: TextStyle(fontSize: 16)),
-            const SizedBox(height: 12),
-            Image.asset(
-              'assets/images/restaurant.png',
-              height: 200,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              cacheWidth: 1000,
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Selamat Datang di Aplikasi Reservasi Restoran!',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Nikmati pengalaman makan yang lebih nyaman tanpa perlu menunggu antrean panjang.\n'
-              'Mulai reservasi sekarang dan pilih meja yang sesuai kebutuhanmu.',
-              style: TextStyle(fontSize: 14),
-            ),
-            const SizedBox(height: 24),
-            const Text(
-              'Ruangan yang Tersedia',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            for (final room in _rooms) RoomCard(room: room, onBook: onPesan),
-            const SizedBox(height: 16),
-          ],
+            tooltip: 'Keluar',
+            onPressed: _logout,
+          ),
+        ],
+      ),
+      const SizedBox(height: 18),
+      RestaurantBanner(
+        title: 'Reservasi meja',
+        caption: 'Selamat datang, $_userName',
+        photo: 'indoor.png',
+        action: FilledButton.tonalIcon(
+          onPressed: widget.onReservasi,
+          icon: const Icon(
+            Icons.calendar_month_outlined,
+            size: 18,
+          ),
+          label: const Text('Buat reservasi'),
         ),
       ),
-    );
+      const SizedBox(height: 26),
+      const Text('Pilih ruangan', style: editorialTitle),
+      const SizedBox(height: 14),
+      CatalogList(
+        load: () => ApiService.fetchRooms(reportError: true),
+        empty: 'Belum ada ruangan untuk dipesan.',
+        builder: (rows) => CatalogWrap(children: [
+          for (final row in rows)
+            RoomCard(
+              room: Room.fromJson(row),
+              onBook: () => widget.onPesan(row['id'] as int),
+            ),
+        ]),
+      ),
+    ]);
   }
 }

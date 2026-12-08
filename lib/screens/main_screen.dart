@@ -29,7 +29,21 @@ class MainScreenState extends State<MainScreen> {
   int _index = tabBeranda;
   final _reservasiNavKey = GlobalKey<NavigatorState>();
 
-  void goToTab(int index) => setState(() => _index = index);
+  final _selectedRoom = ValueNotifier<int?>(null);
+  int _homeVisit = 0;
+  int _historyVersion = 0;
+
+  @override
+  void dispose() {
+    _selectedRoom.dispose();
+    super.dispose();
+  }
+
+  void goToTab(int index) => setState(() {
+        if (index == tabBeranda) _homeVisit++;
+        _index = index;
+        if (index == tabRiwayat) _historyVersion++;
+      });
 
   void _onDestinationSelected(int index) {
     // Tap tab Reservasi saat sudah di tab itu -> kembali ke form awal.
@@ -61,14 +75,27 @@ class MainScreenState extends State<MainScreen> {
         body: IndexedStack(
           index: _index,
           children: [
-            BerandaScreen(onPesan: () => goToTab(tabReservasi)),
+            BerandaScreen(
+                key: ValueKey('beranda-$_homeVisit'),
+                onHome: () => goToTab(tabBeranda),
+                onReservasi: () {
+                  _reservasiNavKey.currentState
+                      ?.popUntil((route) => route.isFirst);
+                  goToTab(tabReservasi);
+                },
+                onPesan: (id) {
+                  _selectedRoom.value = id;
+                  _reservasiNavKey.currentState
+                      ?.popUntil((route) => route.isFirst);
+                  goToTab(tabReservasi);
+                }),
             Navigator(
               key: _reservasiNavKey,
               onGenerateRoute: (_) => MaterialPageRoute(
-                builder: (_) => const ReservasiScreen(),
+                builder: (_) => ReservasiScreen(selectedRoom: _selectedRoom),
               ),
             ),
-            const RiwayatScreen(),
+            RiwayatScreen(key: ValueKey(_historyVersion)),
           ],
         ),
         bottomNavigationBar: NavigationBar(

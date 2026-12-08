@@ -1,0 +1,97 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && request.auth.uid == userId &&
+        request.resource.data.role == 'pelanggan';
+      allow update: if isSignedIn() && request.auth.uid == userId &&
+        request.resource.data.role == resource.data.role;
+    }
+
+    match /rooms/{roomId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /menu/{menuId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /reservations/{reservationId} {
+      function ownsReservation() {
+        return isSignedIn() && resource.data.user_id == request.auth.uid;
+      }
+
+      function paymentFields() {
+        return ['bukti_bayar_foto', 'bukti_bayar', 'metode_pembayaran',
+                'jenis_pembayaran', 'jumlah_dibayar', 'bukti_dikirim_pada'];
+      }
+
+      function newReservation() {
+        let next = request.resource.data;
+        return isSignedIn() && next.user_id == request.auth.uid &&
+          next.id == reservationId && !next.keys().hasAny(paymentFields()) &&
+          next.total_harga is int && next.total_harga >= 0 &&
+          ((next.total_harga == 0 && next.status == 'Menunggu Konfirmasi') ||
+           (next.total_harga > 0 && next.status == 'Menunggu Pembayaran'));
+      }
+
+      function submitsProof() {
+        let next = request.resource.data;
+        let total = resource.data.total_harga;
+        let deadline = resource.data.get('batas_bayar', null);
+        let amount = next.get('jumlah_dibayar', 0);
+        return ownsReservation() && resource.data.status == 'Menunggu Pembayaran' &&
+          (deadline == null || (deadline is timestamp && request.time < deadline)) &&
+          next.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'bukti_bayar_foto', 'metode_pembayaran',
+            'jenis_pembayaran', 'jumlah_dibayar', 'bukti_dikirim_pada'
+          ]) && next.status == 'Menunggu Verifikasi' &&
+          next.bukti_bayar_foto is bytes && next.bukti_bayar_foto.size() > 0 &&
+          next.bukti_bayar_foto.size() <= 716800 &&
+          next.metode_pembayaran == 'QRIS' && next.bukti_dikirim_pada == request.time &&
+          amount is int && amount > 0 && total is int && total > 0 &&
+          ((next.jenis_pembayaran == 'Lunas' && amount == total) ||
+           (next.jenis_pembayaran == 'DP 50%' && amount * 2 in [total, total + 1]));
+      }
+
+      function reviewsReservation() {
+        let before = resource.data.status;
+        let after = request.resource.data.status;
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        let legacyProof = resource.data.get('bukti_bayar', '');
+        return isAdmin() && (
+          (changed.hasOnly(['status']) && (
+            (before == 'Menunggu Konfirmasi' && after in ['Berhasil', 'Dibatalkan']) ||
+            (before == 'Menunggu Pembayaran' && after == 'Dibatalkan') ||
+            (before == 'Berhasil' && after in ['Selesai', 'Dibatalkan']) ||
+            (before == 'Menunggu Verifikasi' && after == 'Berhasil' &&
+              (resource.data.get('bukti_bayar_foto', null) is bytes ||
+               (legacyProof is string && legacyProof.size() > 0)))
+          )) ||
+          (before == 'Menunggu Verifikasi' && after == 'Menunggu Pembayaran' &&
+            changed.hasOnly(paymentFields().concat(['status'])) &&
+            !request.resource.data.keys().hasAny(paymentFields()))
+        );
+      }
+
+      allow read: if ownsReservation() || isAdmin();
+      allow create: if newReservation();
+      allow update: if submitsProof();
+      allow update: if reviewsReservation();
+      allow delete: if isAdmin();
+    }
+  }
+}

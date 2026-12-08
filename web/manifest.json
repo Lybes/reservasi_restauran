@@ -1,11 +1,11 @@
 {
-    "name": "reservasi_restaurant",
-    "short_name": "reservasi_restaurant",
+    "name": "Tabebuya",
+    "short_name": "Tabebuya",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F8F4EF",
+    "theme_color": "#244963",
+    "description": "Reservasi meja di restoran Tabebuya.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

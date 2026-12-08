@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "666433086999",
+    "project_id": "reservasi-restoran-4683a",
+    "storage_bucket": "reservasi-restoran-4683a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:666433086999:android:5cd8572210e09083339e52",
+        "android_client_info": {
+          "package_name": "com.example.reservasi_restaurant"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBK20Nkvw_ghz4vuvsx-VDH7tjAxAqylx4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,3 +1,5 @@
+import '../widgets/restaurant_layout.dart';
+import '../theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
 import '../widgets/primary_button.dart';
@@ -16,7 +18,7 @@ class KonfirmasiScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.pageBg,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -24,23 +26,22 @@ class KonfirmasiScreen extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Image.asset(
-                  'assets/images/centangsukses.png',
-                  width: 199,
-                  height: 211,
-                  semanticLabel: 'Ikon Sukses',
-                ),
+                const CircleAvatar(
+                    radius: 42,
+                    backgroundColor: AppColors.fieldBg,
+                    child: Icon(Icons.check_rounded,
+                        color: AppColors.primary, size: 44)),
                 const SizedBox(height: 16),
                 const Text(
-                  'Reservasi Berhasil Dibuat!',
+                  'Reservasi terkirim',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                  style: editorialTitle,
                 ),
                 const SizedBox(height: 8),
                 const FractionallySizedBox(
                   widthFactor: 0.8,
                   child: Text(
-                    'Terima kasih telah melakukan reservasi. Kami sudah menerima pesanan kamu dan sedang mempersiapkan meja yang kamu pilih.',
+                    'Tim Tabebuya akan memeriksa pesanan Anda. Pantau konfirmasinya di riwayat reservasi.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 14),
                   ),
