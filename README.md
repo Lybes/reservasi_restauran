@@ -2,7 +2,7 @@
 
 Aplikasi Flutter untuk memesan meja dan menu di restoran Tabebuya.
 
-- [Buka aplikasi Reservasi Tabebuya](https://lybes.github.io/reservasi_restauran/)
+- [Buka aplikasi Reservasi Tabebuya](https://agungsw678.github.io/reservasi-tabebuya/)
 - [Lihat `lib/main.dart`](lib/main.dart), titik masuk aplikasi Flutter.
 - [Lihat kode pada branch `main`](https://github.com/Lybes/reservasi_restauran/tree/main).
 
